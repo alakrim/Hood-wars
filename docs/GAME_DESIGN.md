@@ -5,6 +5,8 @@
 **Status:** brainstorm / expansion of the v0.1 blueprint. Everything here is a proposal to argue with.
 Numbers are starting values for tuning, not commitments. ★ marks what I'd put in the first vertical slice.
 
+**Build status:** M0 · *Uma Laje* is playable. See the README to run it.
+
 **v0.4 changes:** the title is now *Vulgo*. Battles are now **live**: defense is prepared offline, the attack is
 fought live with a few calls (§5.4, §6.5). The game is Carioca-first in every string, with English as an option (§1.2).
 
@@ -1256,15 +1258,14 @@ Short and practical. These protect the game as much as anyone else:
 | Scale | Squads: 6–10 per side, 4–5 soldiers each |
 | Heroes in ranked | Reset every ranked match and grow during it. Persistent in Campanha, co-op and seasons (§9.12). |
 | Battle model | Offline defense, live attack, few mid-battle calls (§5.4, §6.5) |
+| Launch content | Multiplayer focus, plus a story campaign |
+| Defesa ao vivo | A defender who joins live can **turn** squads during the attacker's deploy window, but not move them |
+| Business model | Decide later |
 
 **Still open**
 
-1. **Business model:** premium (my recommendation for this tone), or cosmetic F2P?
-2. **Launch content:** a PvE campaign at launch, or multiplayer only? Heroes make a story campaign much more
-   valuable.
-3. **Defesa ao vivo:** should a defender who joins live be able to re-face squads during the deploy window, or
-   should the plan stay fully locked? I recommend locked: the plan is the defense.
-4. **Baque cap:** is 2 attacks per turn right, or too tight for 6-player wars?
+1. **Baque cap:** is 2 attacks per turn right, or too tight for 6-player wars?
+2. **Campaign shape:** a linear story of one cria's rise, or a branching one driven by hero events (§9.11)?
 
 ---
 

@@ -1,0 +1,232 @@
+import * as THREE from 'three';
+import { Battle } from '../sim/battle';
+import { buildGrid, type Grid } from '../sim/grid';
+import type { Plan, Side } from '../sim/types';
+import { KITS } from '../content/kits';
+import { UMA_LAJE } from '../content/maps/umaLaje';
+import { aiAttackPlan, ATK_TEMPLATES, ATTACK_ROSTER, defensePlan, DEF_TEMPLATES } from '../content/plans';
+import { Stage, type Quality } from '../render/stage';
+import { getLang, setLang, t } from '../i18n';
+import { h, vibrate } from './dom';
+import { DeployScreen, type DeploySquad } from './deploy';
+import { BattleScreen } from './battle';
+import { showResult } from './result';
+
+interface Settings {
+  quality: Quality;
+  flashes: boolean;
+}
+
+function loadSettings(): Settings {
+  const mobile = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  const s: Settings = { quality: mobile ? 'low' : 'high', flashes: false };
+  try {
+    const raw = localStorage.getItem('vulgo.settings');
+    if (raw) Object.assign(s, JSON.parse(raw));
+  } catch {
+    /* ignore */
+  }
+  const q = new URLSearchParams(location.search).get('q');
+  if (q === 'low' || q === 'high') s.quality = q;
+  return s;
+}
+
+const rand = () => Math.floor(Math.random() * 1e9);
+const pickOne = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
+
+export class App {
+  readonly grid: Grid;
+  readonly stage: Stage;
+  readonly ui: HTMLElement;
+  settings: Settings;
+  onTap: ((x: number, y: number) => void) | null = null;
+  private current: { destroy(): void } | null = null;
+
+  constructor(stageEl: HTMLElement, ui: HTMLElement) {
+    this.ui = ui;
+    this.settings = loadSettings();
+    setLang(getLang());
+    this.grid = buildGrid(UMA_LAJE);
+    this.stage = new Stage(stageEl, this.grid, this.settings.quality);
+    this.stage.fx.intensity = this.settings.flashes ? 0.35 : 1;
+    this.listenTaps(stageEl);
+    this.menu();
+  }
+
+  private listenTaps(el: HTMLElement): void {
+    let down: { x: number; y: number; t: number; id: number } | null = null;
+    el.addEventListener('pointerdown', (e) => {
+      down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
+    });
+    el.addEventListener('pointerup', (e) => {
+      if (!down || down.id !== e.pointerId) return;
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      const dt = performance.now() - down.t;
+      down = null;
+      if (moved < 10 && dt < 450) this.onTap?.(e.clientX, e.clientY);
+    });
+  }
+
+  private clear(): void {
+    this.current?.destroy();
+    this.current = null;
+    this.onTap = null;
+    this.ui.innerHTML = '';
+    this.stage.setSlice(null);
+    this.stage.clearFan();
+    this.stage.fx.clear();
+  }
+
+  private camera(preset: 'menu' | 'atk' | 'def'): void {
+    const c = this.stage.controls;
+    c.autoRotate = preset === 'menu';
+    c.autoRotateSpeed = 0.35;
+    const tgt = preset === 'def' ? new THREE.Vector3(0.5, 3.8, -4.5) : preset === 'atk' ? new THREE.Vector3(0.5, 1.8, 2) : new THREE.Vector3(0, 2.2, -1);
+    const pos = preset === 'def' ? new THREE.Vector3(4.5, 11, 5.5) : preset === 'atk' ? new THREE.Vector3(4, 9.5, 13) : new THREE.Vector3(10, 12, 20);
+    c.target.copy(tgt);
+    this.stage.camera.position.copy(pos);
+    c.update();
+  }
+
+  /** The Tier Slicer: peel floors away to see and place in the becos (§11). */
+  slicer(): HTMLElement {
+    const max = Math.ceil(this.stage.world.maxLevel);
+    const input = h('input', { type: 'range', min: '0', max: String(max), step: '1', value: String(max), 'aria-label': t('slicer') }) as HTMLInputElement;
+    input.addEventListener('input', () => {
+      const v = Number(input.value);
+      this.stage.setSlice(v >= max ? null : v + 0.5);
+    });
+    return h('div', { class: 'slicer' }, h('span', {}, '▲'), input, h('span', {}, t('slicer')));
+  }
+
+  // ------------------------------------------------------------------ menu & settings
+
+  menu(): void {
+    this.clear();
+    this.camera('menu');
+    this.stage.world.setBarricades([]);
+    this.previewMenuBattle();
+    const el = h('div', { class: 'menu' },
+      h('div', { class: 'brand' },
+        h('div', { class: 'greet' }, t('menu.greeting')),
+        h('h1', {}, 'VULGO'),
+        h('div', { class: 'place' }, t('menu.place'))),
+      h('div', { class: 'actions' },
+        h('button', { class: 'big', onclick: () => this.attack() }, h('b', {}, t('menu.attack')), h('span', {}, t('menu.attack.sub'))),
+        h('button', { class: 'big def', onclick: () => this.defend() }, h('b', {}, t('menu.defend')), h('span', {}, t('menu.defend.sub'))),
+        h('button', { class: 'small', onclick: () => this.settingsModal() }, `⚙ ${t('menu.settings')}`)),
+      h('div', { class: 'footer' }, t('menu.footer')),
+      h('div', { class: 'rotate-hint' }, t('menu.rotate')),
+    );
+    this.ui.append(el);
+  }
+
+  /** Behind the menu: a defense standing guard on the morro. */
+  private previewMenuBattle(): void {
+    const b = new Battle({ grid: this.grid, kits: KITS, atk: { side: 'atk', squads: [] }, def: defensePlan(this.grid, 'defesaElastica'), seed: 3, preview: true });
+    this.stage.world.setBarricades(b.barricades);
+    const unhook = this.stage.onFrame((_dt, time) => this.stage.units.sync(b, 0, null, time));
+    this.current = { destroy: unhook };
+  }
+
+  private settingsModal(): void {
+    const seg = (opts: Array<[string, string]>, cur: string, set: (v: string) => void) => {
+      const wrap = h('div', { class: 'seg' });
+      for (const [v, label] of opts) {
+        wrap.append(h('button', { class: v === cur ? 'on' : '', onclick: () => { set(v); modal.remove(); this.settingsModal(); } }, label));
+      }
+      return wrap;
+    };
+    const save = () => {
+      try { localStorage.setItem('vulgo.settings', JSON.stringify(this.settings)); } catch { /* ignore */ }
+    };
+    const modal = h('div', { class: 'modal', onclick: (e: Event) => { if (e.target === modal) { modal.remove(); this.menu(); } } },
+      h('div', { class: 'card' },
+        h('h2', {}, t('set.title')),
+        h('div', { class: 'row' }, h('span', {}, t('set.lang')), seg([['pt', 'Português (Carioca)'], ['en', 'English']], getLang(), (v) => setLang(v as 'pt' | 'en'))),
+        h('div', { class: 'row' }, h('span', {}, t('set.quality')), seg([['low', t('set.quality.low')], ['high', t('set.quality.high')]], this.settings.quality, (v) => { this.settings.quality = v as Quality; save(); })),
+        h('div', { class: 'row' }, h('span', {}, t('set.flashes')), seg([['1', t('set.on')], ['0', t('set.off')]], this.settings.flashes ? '1' : '0', (v) => {
+          this.settings.flashes = v === '1';
+          this.stage.fx.intensity = this.settings.flashes ? 0.35 : 1;
+          save();
+        })),
+        h('div', { class: 'note' }, t('set.reload')),
+        h('div', { style: 'margin-top:12px;text-align:right' }, h('button', { class: 'btn', onclick: () => { modal.remove(); this.menu(); } }, t('set.close')))));
+    this.ui.append(modal);
+  }
+
+  // ------------------------------------------------------------------ attack: you plan, you fight live
+
+  attack(): void {
+    this.clear();
+    this.camera('atk');
+    const tpl = pickOne(DEF_TEMPLATES);
+    const enemy = defensePlan(this.grid, tpl);
+    const squads: DeploySquad[] = ATTACK_ROSTER.map((r) => ({
+      id: r.id, kit: r.kit, heroes: r.heroes, anchor: -1, facing: 0, posture: r.posture, trigger: r.trigger ? { ...r.trigger } : undefined, reserve: false,
+    }));
+    this.current = new DeployScreen(this, {
+      side: 'atk', squads, enemy, timer: 90,
+      onDone: (plan) => this.fight(plan, enemy, 'atk', true, tpl, () => this.attack()),
+    });
+  }
+
+  // ------------------------------------------------------------------ defense: plan offline, get the push, maybe join live
+
+  defend(): void {
+    this.clear();
+    this.camera('def');
+    const tpl = pickOne(DEF_TEMPLATES);
+    const base = defensePlan(this.grid, tpl);
+    const squads: DeploySquad[] = base.squads.map((s) => ({
+      id: s.id, kit: s.kit, heroes: s.heroes ?? [], anchor: s.reserve ? -1 : s.anchor, facing: s.facing, posture: s.posture,
+      trigger: s.trigger ? { ...s.trigger } : undefined, reserve: !!s.reserve, barricadeCell: s.barricadeCell,
+    }));
+    this.current = new DeployScreen(this, {
+      side: 'def', squads, enemy: { side: 'atk', squads: [] }, schedule: base.schedule,
+      onDone: (plan) => this.night(plan),
+    });
+  }
+
+  private night(defPlan: Plan): void {
+    this.clear();
+    this.camera('def');
+    const atkTpl = pickOne(ATK_TEMPLATES);
+    const atk = aiAttackPlan(this.grid, atkTpl);
+    const overlay = h('div', { class: 'night' }, h('div', { class: 'clock' }, t('push.time'), h('small', {}, t('push.wait'))));
+    this.ui.append(overlay);
+    const push = h('div', { class: 'push' },
+      h('div', { class: 'app' }, h('i', {}, 'V'), 'VULGO · agora'),
+      h('h4', {}, `📻 ${t('push.title')}`),
+      h('p', {}, t('push.body')),
+      h('div', { class: 'row2' },
+        h('button', { onclick: () => go(false) }, t('push.later')),
+        h('button', { class: 'primary', onclick: () => go(true) }, t('push.enter'))));
+    const timer = setTimeout(() => {
+      this.ui.append(push);
+      requestAnimationFrame(() => push.classList.add('in'));
+      vibrate([60, 80, 60, 80, 200]);
+    }, 1800);
+    const go = (live: boolean) => {
+      clearTimeout(timer);
+      overlay.remove();
+      push.remove();
+      this.fight(atk, defPlan, 'def', live, atkTpl, () => this.defend(), live ? 15 : 0);
+    };
+    this.current = { destroy: () => clearTimeout(timer) };
+  }
+
+  // ------------------------------------------------------------------ the fight
+
+  private fight(atk: Plan, def: Plan, side: Side, live: boolean, enemyTpl: string, again: () => void, refacing = 0): void {
+    const battle = new Battle({ grid: this.grid, kits: KITS, atk, def, seed: rand(), live: { [side]: live } });
+    this.ui.innerHTML = '';
+    this.current = new BattleScreen(this, {
+      battle, side, live, replay: !live, refacing,
+      onEnd: (r, b) => {
+        this.current = null;
+        showResult(this, r, b, side, enemyTpl, again);
+      },
+    });
+  }
+}
