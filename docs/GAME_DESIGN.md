@@ -1,9 +1,12 @@
-# HOOD WARS — Design Bible v0.3
+# VULGO — Design Bible v0.4
 
 > *Two layers, one hill. Win the block in 90 seconds. Win the morro in 30 turns. Survive the dawn.*
 
 **Status:** brainstorm / expansion of the v0.1 blueprint. Everything here is a proposal to argue with.
 Numbers are starting values for tuning, not commitments. ★ marks what I'd put in the first vertical slice.
+
+**v0.4 changes:** the title is now *Vulgo*. Battles are now **live**: defense is prepared offline, the attack is
+fought live with a few calls (§5.4, §6.5). The game is Carioca-first in every string, with English as an option (§1.2).
 
 **v0.3 changes:** an RPG hero layer (§9), a heavy realistic tone (§1.1), and Portuguese first with English (§1.2).
 Leaders are now heroes with cargos. Art, monetization, roadmap and open questions were updated to match.
@@ -12,11 +15,12 @@ Leaders are now heroes with cargos. Art, monetization, roadmap and open question
 
 ## 0. The pitch in one breath
 
-Hood Wars is a mobile-first, multiplayer, two-layer strategy game set on a **fictional** Rio hillside complexo.
+**Vulgo** is a mobile-first, multiplayer, two-layer strategy game set on a **fictional** Rio hillside complexo.
 On the **strategic layer** you play a simultaneous-turn territory war over 25–40 sectors, with the grand-strategy
 feel of *Age of Civilizations* and secret orders like *Diplomacy*. When forces collide, the camera drops into a
-**vertical 3D diorama** of that exact block. You place squads across alleys, staircases and lajes, then watch a
-60–120 second deterministic auto-battle play out.
+**vertical 3D diorama** of that exact block. You place squads across alleys, staircases and lajes, then fight a
+90-second **live** battle. Placement, gear and your heroes' experience do most of the work; a handful of calls
+do the rest. Defenses are prepared in advance, so a defender never has to be online.
 
 Your squads are made of people. A few in each squad are **heroes**: they have names, stats that grow with every
 battle, and lives back in the comunidade (a mother, a church, a Sunday pelada, a dream of getting out). They earn
@@ -24,7 +28,7 @@ a *vulgo*, carry their wounds, and when they die they stay dead.
 
 Height is armor. Sound is intel. Guns carry history. And at dawn the state comes for whoever made the most noise.
 
-**Heavy, realistic, Portuguese first.**
+**Heavy, realistic, Carioca first.**
 
 ---
 
@@ -37,10 +41,13 @@ Height is armor. Sound is intel. Guns carry history. And at dawn the state comes
 3. **Loud wins battles, quiet wins wars.** Every strong option generates Heat. Good players know when to go quiet.
 4. **Every match writes a story.** Named weapons, named heroes, scars on the terrain, murals for the fallen.
    Players should leave a match with anecdotes, not just a win or a loss.
-5. **Thumb-first, async-native.** Every decision fits in under 2 minutes on a phone. Nothing in the core loop
-   needs both players online at the same time.
+5. **Prepare offline, fight live.** Every decision fits in under 2 minutes on a phone. Defense is prepared in
+   advance, so nobody has to be online to be attacked. Attacks are fought live, but they're won before the
+   first shot: placement, gear and experience decide most of the result.
 6. **Peso real.** Heavy and realistic. The weight comes from consequence, not gore. Everyone on the morro is
    somebody's son, mother or neighbor.
+7. **Carioca de raiz.** The game speaks Carioca, from the first menu to the last epilogue card (§1.2). English
+   is an option, not the source.
 
 ### 1.1 Tom: heavy and realistic
 
@@ -71,17 +78,56 @@ Height is armor. Sound is intel. Guns carry history. And at dawn the state comes
 - **Cosmetics:** grounded only (§16).
 - **UI:** muted palette, documentary typography, radio-chatter notifications.
 
-### 1.2 Idioma: Português primeiro, English second
+### 1.2 Idioma: Carioca primeiro, English as an option
 
-- **PT-BR is the source language.** Writers write in Portuguese, and voice acting is PT-BR only, cast in Rio.
-  English is a full translation with subtitles.
-- **The slang stays in Portuguese in both versions:** laje, beco, baque, cria, vulgo. In English, each term has a
+**The whole game speaks Carioca.** Not just the dialogue: the menus, buttons, tutorials, notifications, loading
+screens, error messages, store pages and the trailer voice-over too. Every string starts life in Brazilian
+Portuguese with a Rio accent and Rio slang. English is a complete option in *Ajustes*.
+
+- **Writers:** Carioca writers own the voice. Everything is written in PT-BR first and then translated, never the
+  other way round.
+- **Voice:** PT-BR only, cast in Rio. English players get subtitles.
+- **The slang stays in Portuguese in both languages:** laje, beco, baque, cria, vulgo. In English, each term has a
   tap-to-define tooltip, and an in-game **Dicionário** fills up as you meet new words, which doubles as
-  onboarding. Unit names read like "Contenção (rifle squad)" in the English UI.
+  onboarding. The English is localized for tone, so it still feels like Rio. It isn't translated word by word.
+- **A mentor, not a system voice:** the tutorial is taught by *Tio Nando*, a veteran who has seen it all and talks
+  *papo reto* (straight talk).
+
+**UI voice: samples**
+
+| Where | Carioca (default) | English option |
+|---|---|---|
+| Launch greeting | Coé, cria! | What's up, cria! |
+| Main menu: play | **PARTIU** | **PLAY** |
+| Roster screen | Meu Bonde | My Crew |
+| Armory | Arsenal | Armory |
+| Settings | Ajustes | Settings |
+| Confirm deploy | Bora! | Go! |
+| Cancel | Deixa quieto | Never mind |
+| Loading | Subindo o morro… | Climbing the hill… |
+| Waiting for players | Pera aí, tão chegando… | Hold on, they're on their way… |
+| Attack won | Tomamos a área! | We took the block! |
+| Defense held | Segurou! | Held! |
+| Defeat | Perdemos a área. | We lost the block. |
+| Push: under attack | Ó o baque! Tão subindo na Boca. | Heads up! They're coming up on the Boca. |
+| Push: level up | Gato tá mais cascudo. | Gato's getting tougher. |
+| Hero stressed | Raissa tá bolada. | Raissa's shaken. |
+| Connection lost | Caiu o sinal, parceiro. | Signal's gone, partner. |
+
+**Visual language:** type drawn from hand-painted shop signs and stencil lettering. Pixação-inspired display type
+is for big moments only, because readability comes first.
+
+**Tech**
+
 - **i18n from day one.** No hardcoded strings. Use ICU MessageFormat for plurals and **grammatical gender**:
-  traits and ranks agree with the hero's gender (Esquentado/Esquentada, Calado/Calada).
+  traits and ranks agree with the hero's gender (Esquentado/Esquentada, Bolado/Bolada).
 - **Lay out the UI for Portuguese first.** PT strings run about 20–30% longer than English.
+- **Language picker:** defaults to the device language (any Portuguese → Carioca) and can be changed any time in
+  *Ajustes*.
 - **Store pages, trailers and marketing launch in PT-BR first.**
+
+**Name: *Vulgo*.** *Hood Wars* was the working title. Before committing, check trademark and app-store name
+availability in Brazil and abroad.
 
 ---
 
@@ -91,7 +137,7 @@ The blueprint is strong. These are the pressure points I'd fix before building:
 
 | v0.1 assumption | Problem | Proposal |
 |---|---|---|
-| Live tactical calls (Avançar / Segurar / Recuar) during battles | Multiplayer on mobile is mostly async. You can't require a defender to be online when they're attacked. | **Planos de Defesa** + **Ordens** (if/then triggers) + **Rojões** as pre-programmable calls. The same system works live and async (§5.4, §6.5). |
+| Live tactical calls (Avançar / Segurar / Recuar) during battles | Multiplayer on mobile is mostly async. You can't require a defender to be online when they're attacked. | **Offline defense, live attack** (§5.4). Defenders prepare a **Plano de Defesa** with **Ordens** (if/then triggers) in advance. The attacker fights it live with a few **Rojões** and hero **Momentos** (§6.5). |
 | "Attackers deploy first, or both deploy simultaneously" | Simultaneous deploy needs both players present. Attacker-first makes defense passive. | The defender's standing plan is written *in advance*. Defending becomes a skill of *anticipation*: read the enemy massing, then edit the plan. |
 | Heat only punishes the player who generates it | Players will look for ways to aim Heat at rivals. | Make that a feature: **Denúncia** (§5.8), a costly and traceable way to call the state on someone else. |
 | 60v60 individual soldiers | Hard to read on a 6" screen, and the draw-call budget isn't the hard limit, legibility is. | 6–10 **squads** of 4–5 soldiers per side, a few of them named heroes (§9). Still renders as 60v60, but you think in squads. |
@@ -105,12 +151,12 @@ The blueprint is strong. These are the pressure points I'd fix before building:
 
 | # | Idea | One-liner | Layer |
 |---|---|---|---|
-| 1 ★ | **Planos de Defesa** | Every sector stores a standing defensive deployment. Attackers deploy when they give the order. This makes battles fully async. | Both |
+| 1 ★ | **Planos de Defesa** | Every sector stores a standing defensive deployment, so a defender never needs to be online. The attacker places squads and fights it live. | Both |
 | 2 ★ | **Arsenal com História** | Every rifle is a named entity with a serial number, kill count and owner history. Legendary guns swing morale and become war objectives. | Strategic |
 | 3 ★ | **Comunidade é Informação** | Community Control *is* fog of war. High trust gives you a free early-warning network. Low trust means an X9 leaks your deployment. | Both |
 | 4 ★ | **The day cycle** | Each turn is a time of day: Tarde → Noite → Madrugada → Manhã. Operations hit at Madrugada. Battles inherit the lighting. | Both |
 | 5 ★ | **Som do Baque** | Gunfire, engines and rojões make sound, and sound reveals fuzzy positions through the fog. | Tactical |
-| 6 ★ | **Ordens** | One-line if/then triggers per squad ("if the Gerente falls → fall back to the caixa d'água") replace live micro. | Tactical |
+| 6 ★ | **Ordens** | One-line if/then triggers per squad ("if the Gerente falls → fall back to the caixa d'água") do the work micro would. Live calls stay few. | Tactical |
 | 7 ★ | **Attack direction = route taken** | Your spawn edge depends on the link you came through. Come over the forest trail and you start *above* the defender. | Both |
 | 8 | **Operação como clima** | The state is weather, not an army you defeat. You hide, scatter or (at great cost) hold out. | Strategic |
 | 9 | **Denúncia** | Spend trust to anonymously dump Heat on a rival sector. If it's traced back to you, your Respeito collapses. | Strategic |
@@ -141,7 +187,7 @@ flowchart LR
   A["Strategic turn<br/>secret orders"] --> B["Resolution<br/>moves by speed class"]
   B --> C{"Contact?"}
   C -- no --> E["Heat & Comunidade<br/>update"]
-  C -- yes --> D["Tactical battle<br/>Plano de Ataque vs Plano de Defesa"]
+  C -- yes --> D["Hora do Baque<br/>live attack vs<br/>Plano de Defesa"]
   D --> L["Loot, routs, scars"]
   L --> E
   E --> F{"Time of day?"}
@@ -156,9 +202,9 @@ flowchart LR
 |---|---|
 | Strategic orders | 60–120 s |
 | Attack deployment | 30–60 s |
-| Battle playback | 60–120 s (2×/4× speed, or skip to the result) |
-| Live Blitz match | 25–35 min |
-| Async war | 20–30 turns over 3–10 days |
+| Live battle | 90 s (+15 s overtime). Replays for the defender at 2× or 4×. |
+| Blitz match | 35–40 min (8 turns) |
+| Guerra (Rápido or Diário) | 20–30 turns over a few hours (Rápido) or 2–4 weeks (Diário) |
 
 ---
 
@@ -228,29 +274,57 @@ So the rhythm teaches itself: hit hard at night, go quiet before dawn, restock i
 
 1. **Intel:** olheiros, the Topo and your community network reveal what they can. Enemy troop counts show as
    ranges ("4–6 squads"), not exact numbers.
-2. **Orders** (secret, on a timer): move, baque (attack, with a Plano de Ataque), reinforce, build, recruit,
-   diplomacy, events.
+2. **Orders** (secret, on a timer): move, baque (declare an attack: target, route and squads), reinforce, build,
+   recruit, diplomacy, events.
 3. **Resolution:** moves resolve by speed class (Moto > Cria > infantry > heavy). Then link caps and collisions.
-   Then battles run on the server.
-4. **Aftermath:** loot changes hands, routed squads move, scars are applied, Heat and Comunidade update.
-5. **Madrugada only:** the Operação (§5.8).
+   Every attack that makes contact becomes a **Confronto**.
+4. **Hora do Baque:** each attacker opens their Confrontos, places squads and fights live (§5.4).
+5. **Aftermath:** loot changes hands, routed squads move, scars are applied, Heat and Comunidade update.
+6. **Madrugada only:** the Operação (§5.8).
 
-### 5.4 Async-native battles ★
+### 5.4 Offline defense, live attack ★
 
-**The problem:** real-time battles need both players present. Async turns don't have that.
+**The rule:** defense is prepared in advance, and attacks are fought live. Most of the result is decided before
+the first shot, by placement, gear and the heroes' experience.
 
-**The solution:**
+**Defender (offline by default)**
 
-- **Defender:** each owned sector stores a **Plano de Defesa**, a saved deployment of placements, facings and
-  Ordens. You can edit it at any time. The AI builds a default from templates (*Fecha a Entrada*, *Lajes Altas*,
-  *Defesa Elástica*), so a new player is never defenseless.
-- **Attacker:** you place your **Plano de Ataque** on the spawn edge when you issue the baque. You see only what
-  your intel shows of the defense.
-- **Server** runs the battle. Both players get the replay and a push notification: *"Sua Boca foi atacada na
-  madrugada — assista."*
-- **Prontidão:** mark squads in a sector as reserve. They join battles in adjacent friendly sectors 30 s in,
-  entering from the edge they'd arrive on.
-- **Live mode** uses the same flow: both sides deploy against a 45 s timer and can call rojões live.
+- Each owned sector stores a **Plano de Defesa**: placements, facings, Ordens, scheduled rojões and Momento
+  triggers. You can edit it any time, from anywhere. The AI builds a default from templates (*Fecha a Entrada*,
+  *Lajes Altas*, *Defesa Elástica*), so a new player is never defenseless.
+- When the defender is offline, the server's AI runs the plan **exactly as written**. It follows the Ordens and
+  doesn't improvise, so a well-written plan is your skill on display while you sleep.
+- **Defesa ao vivo:** when an attacker opens a Confronto, the defender gets a push: *"Ó o baque! Tão subindo na
+  Boca."* If they join before the attacker finishes deploying, they fight live with their own calls (§6.5). They
+  can't move squads, because the plan is locked. Being online is an edge, never a requirement.
+- If several of your sectors are hit at the same time, you can only defend one of them live. You choose which.
+
+**Attacker (always live)**
+
+1. **Declare** the baque during the Orders phase: the target, the route, and the squads. The route matters
+   because the link you take decides your spawn edge (§6.1). You get at most 2 baques per turn (3 for Bonde Novo,
+   1 in Blitz).
+2. After Resolution, each attack that made contact becomes a **Confronto**. You open it during the
+   **Hora do Baque**.
+3. **Deploy** (up to 60 s): place squads on your spawn edge, then set their facings and Ordens. You only see as
+   much of the defense as your intel reveals.
+4. **Fight live** (90 s): the battle plays out in real time. Your mid-battle toolkit is deliberately small
+   (§6.5): rojão calls, hero Momentos, and one reserve commit.
+5. **If you don't open a Confronto before the window closes**, it auto-resolves using an AI deployment from your
+   template, and your squads take −10% morale (*"o bonde chegou sem ordem"*). The game never stalls waiting for
+   an absent player.
+
+**Hora do Baque windows**
+
+| Cadence | Orders phase | Hora do Baque |
+|---|---|---|
+| **Blitz** (everyone online) | 90 s | 3 min, everyone plays at once |
+| **Rápido** | 10 min | 20 min |
+| **Diário** | 12 h | 12 h |
+
+**Queues:** if two attackers hit the same sector, the one who arrives first fights first. The second attacker
+fights whatever is left, in its post-battle state: survivors where they ended up, scars, dropped guns and all.
+Sending a second wave is a real strategy.
 
 **The mind game** comes from hidden plans being *partially* knowable. Olheiros reveal some of the plan, X9 leaks
 reveal more, and **fake barricades** and **decoy positions** (cheap, plan-only) let you lie back.
@@ -460,11 +534,13 @@ At night, choosing where to stand becomes a puzzle of light and sound.
 - **Ammo:** rifle squads carry N magazines. When they run low, they fire in short bursts. They can refill from a
   Logística runner or from dropped ammo.
 
-### 6.5 Ordens & Rojões ★
+### 6.5 Ordens, Rojões & the live toolkit ★
 
-The system is the same in async and live play.
+The battle is live, but it isn't an RTS. **There is no unit micro:** you never drag a squad to a tile
+mid-battle. Squads act on their posture, their Ordens and their heroes' personalities. Your hands are only for a
+few big calls.
 
-Each squad gets:
+**Before the fight (where most of the skill is).** Each squad gets:
 
 - a **Postura:** Segurar, Avançar, Flanquear, or Emboscar (hold fire until the enemy is within X tiles), and
 - **Gatilho** slots: 1 base, +1 from a Gerente or a trait. A trigger is a condition plus an action:
@@ -473,13 +549,21 @@ Each squad gets:
   - **Actions:** *fall back to [tile]*, *advance to [tile]*, *change posture*, *throw a grenade at [area]*,
     *open fire*.
 
-**Rojões** are your command tokens: 3 per battle, +1 per Olheiro squad.
+**During the fight: the live toolkit**
 
-- **Live:** tap to fire one. It's a global call: everyone advance, everyone hold, everyone fall back, or "signal"
-  (which sets off the *on rojão* triggers).
-- **Async:** you schedule them ahead of time: *rojão at T+40 s*, or *rojão when a moto is spotted*.
-- **The cost:** every rojão reveals the Olheiro who fired it to *everyone* for 3 s. Commanding means exposing
-  your eyes.
+| Tool | How many | What it does | The cost |
+|---|---|---|---|
+| **Rojão** | 3 per battle, +1 per Olheiro squad | A call to one squad or to everyone: *Avança!*, *Segura!*, *Recua!*, or *Sinal* (sets off every "on rojão" trigger) | Reveals the Olheiro who fired it to everyone for 3 s |
+| **Momento** | 1 per hero (Cascudo and up), at most 3 per side | The hero's signature action (§9.4) | Once used, it's gone |
+| **Reforço** | Once, if you have a Prontidão reserve next door | Commits the reserve. They enter from their edge 5 s later. | The sector they came from stays thinner for the rest of the turn |
+
+That's the whole list. A good attack is decided at deployment. A good defense was decided hours earlier.
+
+**Offline defenders** use the same toolkit through their plan:
+
+- rojões fire on a schedule (*rojão at T+40 s*, *rojão when a moto is spotted*);
+- Momentos fire on Gatilhos;
+- the reserve commits on a condition.
 
 ### 6.6 Catar o fuzil
 
@@ -491,7 +575,7 @@ Each squad gets:
 ### 6.7 Objective & timer
 
 - Every map has a **Ponto**: the boca's door, the top of the stairs, the caixa d'água.
-- Battles last 90 s in live play and 120 s in async play. Attackers win if they hold the Ponto uncontested when
+- Battles last 90 s. Attackers win if they hold the Ponto uncontested when
   time runs out, or if they rout or eliminate every defender. Otherwise the defense holds, and surviving
   attackers retreat to the sector they came from.
 - If the Ponto is contested when time runs out: +15 s of overtime.
@@ -727,7 +811,7 @@ Histórico   11 batalhas · 2 fuzis catados · sobreviveu à Operação do turno
 From **Cascudo** (level 5) up, a hero unlocks one **Momento** tied to their vulgo or affinity.
 
 - **Live:** tap the hero's portrait.
-- **Async:** set it up as a Gatilho ("Momento quando…").
+- **Offline defense:** set it as a Gatilho in the Plano ("Momento quando…").
 
 | Hero | Momento |
 |---|---|
@@ -838,7 +922,7 @@ de Defesa and anonymous soldiers fill in. Standing guard is always an option too
 
 - **Peso goes up from:** battles (more when pinned or flanked), wounds, losing a bonded partner, damage to their
   home sector, Operações, prison, and loyalty conflicts.
-- **50+ — Abalado (shaken):** the hero picks up a temporary quirk until the stress comes down:
+- **50+ — Bolado(a) (shaken):** the hero picks up a temporary quirk until the stress comes down:
   - *Insônia:* −Sangue-frio
   - *Paranoia:* shoots at sounds, which gives away their position
   - *Bebida:* −Mira, +Disposição
@@ -916,7 +1000,7 @@ The cards stay in the Memorial forever. This will be the heaviest thing in the g
 - **In battle:** tap a hero to see their name tag. A portrait strip along the screen edge shows each hero's state
   (ok / pinned / baleado) and whether their Momento is ready.
 - **Rotina:** drag cards onto the illustrated comunidade map. Scenes play as swipeable cards with voice lines.
-- **Notifications** in radio-chatter style: *"Gato subiu de nível."* *"Raissa tá abalada."*
+- **Notifications** in radio-chatter style: *"Gato tá mais cascudo."* *"Raissa tá bolada."*
 
 ### 9.14 Sim and data notes
 
@@ -935,8 +1019,8 @@ The cards stay in the Memorial forever. This will be the heaviest thing in the g
 
 | Mode | Players | Cadence | Notes |
 |---|---|---|---|
-| **Guerra** (async) ★ | 2–6 | Turns every 5 min, 1 h or 24 h, or "when everyone is ready" | The flagship mode. Planos de Defesa make it work. |
-| **Blitz** (live strategic) | 2–4 | 90 s orders, 45 s live deploys | A full war in 25–35 min |
+| **Guerra** ★ | 2–6 | *Rápido* (10 min orders + 20 min Hora do Baque) or *Diário* (12 h + 12 h), or "when everyone is ready" | The flagship mode. Orders are async, attacks are live, and defenses are offline Planos. |
+| **Blitz** | 2–4 | 90 s orders + 3 min Hora do Baque, everyone online, 1 baque per turn | A full war in 35–40 min |
 | **Baque** (live tactical skirmish) | 1v1, 2v2 | ~5 min | Draft from a fixed budget on a fixed diorama. Ranked. The best onboarding and esports-lite mode. |
 | **Operação** (co-op PvE) | 1–3 | One session | Survival and extraction: get the guns out before the sweep closes the ring |
 | **Campanha** | 1 | Story | A Cria's rise. Teaches the systems one at a time. |
@@ -948,15 +1032,18 @@ The cards stay in the Memorial forever. This will be the heaviest thing in the g
   processes run battles with the *same* `sim` package the client uses.
 - **Hidden information never leaves the server.** Clients only receive what their side can see. A maphack has
   nothing to read. After a battle, the full replay is unlocked for both sides.
-- **Live Baque:** the server streams fog-filtered snapshots at 10 Hz and clients smooth between them. An
-  auto-battler with occasional commands doesn't need client prediction; ~200 ms of command latency is fine.
+- **Every battle is live and runs on the server.** It streams fog-filtered snapshots at 10–15 Hz, and clients
+  smooth between them. With no unit micro and only a few calls, there's no need for client prediction:
+  ~200 ms of call latency is fine. The server AI plays an offline defender's side from their Plano.
+- **Dropped connections:** if the attacker drops mid-battle, the fight carries on on the server with their
+  Ordens. They can rejoin or watch the replay. On mobile networks, this will happen a lot.
 - **Replays** = `{ simVersion, seed, dioramaState, plans, liveCommands[] }`, a few kilobytes. The client re-runs
   the sim to play the replay back and to cut highlight clips.
 
 ### 10.2 Social
 
 Friends, invite codes, Bondes (clans), spectating live Blitz matches, and push notifications
-(*"Sua Boca tá sendo atacada!"*, *"Faltam 2h pro fim do turno"*). The Crônica, Crônica clips and Memorial
+(*"Ó o baque! Tão subindo na Boca."*, *"Faltam 2h pro fim do turno, parceiro."*). The Crônica, Crônica clips and Memorial
 epilogue cards are the sharing hooks.
 
 ---
@@ -980,8 +1067,10 @@ epilogue cards are the sharing hooks.
 - **Threat preview:** a toggle that draws known or suspected enemy fire lanes (from intel) as red fans.
 - **Ordem builder:** long-press a squad to build a trigger like a sentence: *"Se [condição] → [ação]"*, with big
   tap targets.
-- **Battle playback:** 1×, 2× or 4× speed, skip to result, tap a squad to follow it. A **director cam** option cuts
-  to the dramatic moments: rojões, routs, sniper shots, a legendary gun changing hands.
+- **Live battle:** the calls (rojões, hero portraits for Momentos, Reforço) sit within thumb reach along the
+  bottom edge. Everything else is watching. Tap a squad to follow it. A **director cam** option cuts to the
+  dramatic moments: rojões, routs, sniper shots, a legendary gun changing hands.
+- **Replays** (for offline defenders and the Crônica): 1×, 2× or 4× speed, or skip to the result.
 - **Haptics:** a double pulse for a rojão, a long buzz for a rout, a special pattern when you loot a legendary gun.
 - **Performance modes:** *Bateria* (30 FPS, DPR 1, no bloom), *Equilíbrio*, *Qualidade*.
 - **Accessibility:** faction **patterns** on top of colors (bandanas, kites), text scaling, and a
@@ -994,7 +1083,7 @@ epilogue cards are the sharing hooks.
 ### 12.1 Monorepo
 
 ```
-hood-wars/
+vulgo/
   packages/
     sim/        # pure TS, zero deps: strategic rules, 30 Hz tactical sim, seeded PRNG, deterministic math
     content/    # kits, units, factions, doctrines as data (JSON + schema validation)
@@ -1004,7 +1093,7 @@ hood-wars/
     net/        # protocol types + client SDK
   apps/
     client/     # Vite → PWA + Capacitor (iOS / Android)
-    server/     # Node: lobby, async turn scheduler, authoritative sim workers, Postgres + Redis
+    server/     # Node: lobby, turn + Hora do Baque scheduler, authoritative sim workers, Postgres + Redis
     balance/    # headless CLI: thousands of AI-vs-AI battles → win-rate matrices
     editor/     # in-browser dev tool to author sectors and tune dioramas
 ```
@@ -1120,16 +1209,17 @@ Short and practical. These protect the game as much as anyone else:
 
 | Milestone | Scope | The question it answers |
 |---|---|---|
-| **M0 · Uma Laje** | `sim` core, 1 hand-built diorama, 4 kits (Cria, Contenção, Barricadeiro, Olheiro), Ordens, rojões, Tier Slicer, replay viewer, 1–2 heroes per side. Runs in a phone browser. | Is placement plus auto-battle **fun and readable on a phone**? |
+| **M0 · Uma Laje** | `sim` core, 1 hand-built diorama, 4 kits (Cria, Contenção, Barricadeiro, Olheiro), Ordens, live calls (rojões, Momentos), Tier Slicer, 1–2 heroes per side, against an AI-run Plano de Defesa. Runs in a phone browser. | Is placement plus a live battle with few calls **fun and readable on a phone**? |
 | **M1 · Um Morro** | 12-sector strategic map, hotseat and AI, Arsenal com História, Heat, Planos de Defesa, all 8 core kits, **heroes** (stats, XP, vulgo, wounds, permadeath) | Does the two-layer loop create stories? |
-| **M2 · Guerra Async** | Server, accounts, 2–4 player async, push notifications, replays, **Rotina** and the first ~30 PT-BR event scenes | Do defenders stay engaged without being online? |
+| **M2 · Guerra** | Server, accounts, 2–4 player Guerra, Hora do Baque, Defesa ao vivo, push notifications, replays, **Rotina** and the first ~30 Carioca event scenes | Do defenders stay engaged without being online? |
 | **M3 · Três Facções** | Factions and doctrines, Operações, Comunidade as information, diorama generator, day cycle, **Peso**, **Cargos** | Is asymmetry balanced? Does the Heat economy self-correct? |
 | **M4 · Soft launch** | Blitz and Baque modes, cosmetics, telemetry, balance harness in CI | Retention, session length, store approval |
 
 **Biggest risks:**
 
 1. Reading vertical battles on a 6" screen. Mitigation: Tier Slicer and M0 playtests.
-2. Async defense feeling passive. Mitigation: plan editing, intel and push notifications. Measure it.
+2. Offline defense feeling passive. Mitigation: plan editing, intel, Defesa ao vivo and push notifications.
+   Measure it.
 3. Territory snowballing. Mitigation: Heat, convoy ambushes, the A Paz endgame.
 
 ---
@@ -1153,23 +1243,26 @@ Short and practical. These protect the game as much as anyone else:
 
 ## 17. Open questions
 
-**Answered in v0.3:**
+**Decided**
 
-- **Tone:** heavy and realistic (§1.1)
-- **Language:** Portuguese first, English second (§1.2)
-- **RPG layer:** heroes with individual growth and lives back in the comunidade (§9)
+| Question | Decision |
+|---|---|
+| Tone | Heavy and realistic (§1.1) |
+| Language | Carioca first everywhere, English as an option (§1.2) |
+| Title | *Vulgo* (§1.2) |
+| RPG layer | Heroes with individual growth and lives back in the comunidade (§9) |
+| Scale | Squads: 6–10 per side, 4–5 soldiers each |
+| Heroes in ranked | Reset every ranked match and grow during it. Persistent in Campanha, co-op and seasons (§9.12). |
+| Battle model | Offline defense, live attack, few mid-battle calls (§5.4, §6.5) |
 
-**Still open:**
+**Still open**
 
-1. **Rhythm:** mostly async, at a Diplomacy-like pace, or mostly live, with short competitive sessions?
-2. **Scale:** 6–10 readable squads per side (my recommendation, and what the hero system assumes), or a true
-   60v60 swarm?
-3. **Heroes in ranked:** I propose that heroes reset every ranked match and grow during it, with persistent rosters
-   in the Campanha, co-op and seasons (§9.12). Agree?
-4. **Launch content:** a PvE campaign at launch, or multiplayer only? Heroes make a story campaign much more
+1. **Business model:** premium (my recommendation for this tone), or cosmetic F2P?
+2. **Launch content:** a PvE campaign at launch, or multiplayer only? Heroes make a story campaign much more
    valuable.
-5. **Business model:** premium (my recommendation for this tone), or cosmetic F2P?
-6. **Title:** keep *Hood Wars*, or go Portuguese-first like the game? *Vulgo* would fit the hero system well.
+3. **Defesa ao vivo:** should a defender who joins live be able to re-face squads during the deploy window, or
+   should the plan stay fully locked? I recommend locked: the plan is the defense.
+4. **Baque cap:** is 2 attacks per turn right, or too tight for 6-player wars?
 
 ---
 
@@ -1217,3 +1310,11 @@ Short and practical. These protect the game as much as anyone else:
 | UPA | Public emergency clinic |
 | Sair da vida | To leave the life of crime |
 | Racha | A split inside a faction |
+| Confronto | An attack that made contact and is waiting to be fought |
+| Hora do Baque | The window in each turn when attacks are fought live |
+| Defesa ao vivo | A defender joining their own battle live |
+| Bolado(a) | Shaken, upset (a hero's stress state) |
+| Coé | Carioca greeting (from *qual é*) |
+| Partiu / Bora | Let's go |
+| Papo reto | Straight talk |
+| Parceiro | Partner, buddy |
