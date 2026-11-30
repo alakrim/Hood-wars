@@ -298,6 +298,8 @@ the first shot, by placement, gear and the heroes' experience.
   Boca."* If they join before the attacker finishes deploying, they fight live with their own calls (§6.5). They
   can't move squads, because the plan is locked. Being online is an edge, never a requirement.
 - If several of your sectors are hit at the same time, you can only defend one of them live. You choose which.
+- **Prontidão:** during the Orders phase, mark squads in a sector as a reserve. They can reinforce a battle in an
+  adjacent friendly sector with one Reforço call (§6.5), made live or set as a condition in the Plano.
 
 **Attacker (always live)**
 
