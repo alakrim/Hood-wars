@@ -1,0 +1,28 @@
+{
+  "name": "vulgo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Vulgo — M0 'Uma Laje' vertical slice: live tactical battle on a Rio hillside.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview --host",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.sim.json --noEmit",
+    "test": "vitest run",
+    "sim:batch": "vite-node scripts/batch.ts"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.0",
+    "@fontsource/barlow-condensed": "^5.3.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vite-node": "^6.0.0",
+    "vitest": "^5.1.2"
+  }
+}
