@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { h, vibrate } from './dom';
 import { Labels, squadNames } from './labels';
 import { Banter, type Line, type Voice } from '../content/banter';
+import { audio, rojaoCue, shotCue, squelchCue } from '../audio';
 import type { App } from './app';
 
 export interface BattleScreenOptions {
@@ -67,6 +68,10 @@ export class BattleScreen {
     app.stage.units.reset();
     app.stage.fx.clear();
     this.build();
+    // We're inside the tap that started the baque: a fine moment to wake the audio up.
+    audio.installUnlock();
+    audio.unlock();
+    audio.battleStart();
     app.onTap = (x, y) => this.tapWorld(x, y);
     this.unhook = app.stage.onFrame((dt, time) => this.frame(dt, time));
     if (!this.refacing) this.say(t('radio.start'), 'good');
@@ -256,6 +261,7 @@ export class BattleScreen {
     const fx = this.app.stage.fx;
     switch (e.t) {
       case 'shot': {
+        this.hear(e.from, e.momento);
         if (!this.heardFirstShot) {
           this.heardFirstShot = true;
           this.chat(this.banter.morro('firstShot', 0.85), 'morro');
@@ -308,6 +314,7 @@ export class BattleScreen {
       case 'call': {
         const from = e.olheiro >= 0 ? this.pos(b.soldiers[e.olheiro], this.v) : this.centroid(e.side, this.v);
         fx.rojao(from, PAL.call[e.call]);
+        this.hearRojao(e.side, e.squad);
         if (e.side === own) { this.say(t('radio.callOwn', { call: t(`call.${e.call}`) })); vibrate([25, 40, 25]); }
         else this.say(t('radio.callEnemy'), 'enemy');
         this.chat(this.banter.morro('rojao', 0.3), 'morro');
@@ -347,6 +354,7 @@ export class BattleScreen {
         break;
       }
       case 'end':
+        audio.silence();
         this.app.stage.world.setView({ phase: 'result', owner: e.winner });
         break;
     }
@@ -367,6 +375,31 @@ export class BattleScreen {
     if ((this.lastRadio[key] ?? -99) > this.now - secs) return;
     this.lastRadio[key] = this.now;
     this.say(text, tone);
+  }
+
+  /** Where a world point sits for the ear: distance from what the camera looks at, and left/right on screen. */
+  private ear(p: THREE.Vector3): { dist: number; pan: number } {
+    const st = this.app.stage;
+    const sp = st.project(p);
+    const w = st.renderer.domElement.clientWidth || 1;
+    return { dist: p.distanceTo(st.controls.target), pan: (sp.x / w) * 2 - 1 };
+  }
+
+  /** A shot, as heard by your side: if you can't see the shooter, it comes muffled through the walls. */
+  private hear(shooter: number, momento: boolean): void {
+    const s = this.b.soldiers[shooter];
+    const { dist, pan } = this.ear(this.pos(s, this.w));
+    const viewer = this.o.replay ? null : this.side;
+    const seen = viewer === null || s.side === viewer || this.b.spotted[viewer][s.id] === 1;
+    audio.play(shotCue({ kit: s.kit.id, momento, dist, pan, seen }));
+  }
+
+  private hearRojao(side: Side, squad: number): void {
+    const q = squad >= 0 ? this.b.squads[squad] : null;
+    const s = q ? this.b.soldiers[q.soldiers[0]] : null;
+    const p = s && s.node >= 0 ? this.pos(s, new THREE.Vector3()) : this.centroid(side, new THREE.Vector3());
+    const { dist, pan } = this.ear(p);
+    audio.play(rojaoCue(dist, pan));
   }
 
   /** A quiet stretch: someone on your side talks. */
@@ -390,6 +423,7 @@ export class BattleScreen {
 
   private say(text: string, tone = ''): void {
     this.lastSaid = this.now;
+    if (tone !== 'morro') audio.play(squelchCue());
     const line = h('div', { class: tone }, text);
     this.radio.append(line);
     while (this.radio.children.length > 4) this.radio.firstElementChild?.remove();
