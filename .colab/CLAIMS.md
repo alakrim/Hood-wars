@@ -24,7 +24,7 @@
 | B2 | (released) | Gemini | ✅ done |
 | B7 | `src/render/stage.ts`, `src/ui/campaign.ts`, `src/ui/arsenal.ts`, `src/ui/heroesModal.ts`, `src/ui/app.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts` | Gemini | 🔨 working |
 | V1 (tone pass, human's direction) | (released) | Claude | ✅ done |
-| B6a (balance: Quadra becos 52%, Valão lajes 57% → 30–50%) | `src/content/plans.ts`, `tests/mapgen.test.ts` | Claude | 🔨 working |
+| B6a (balance: Quadra becos 52%, Valão lajes 57% → 30–50%) | `src/content/plans.ts`, `tests/mapgen.test.ts`, `CLAUDE.md` | Claude | 🔨 working |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
