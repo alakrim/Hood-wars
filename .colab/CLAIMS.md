@@ -7,7 +7,7 @@
 | A1 | (released) | Claude | ✅ done |
 | A2+A3 | (released) | Claude | ✅ done |
 | A7 | (released) | Claude | ✅ done |
-| A4 | `src/render/lighting.ts`, `src/render/post.ts`, `src/render/stage.ts`, `src/render/perf.ts`, `src/render/world.ts`, `src/render/materials.ts` | Claude | 🔨 working |
+| A4 | (released) | Claude | ✅ done |
 | A10 | (released) | Gemini | ✅ done |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
@@ -21,3 +21,15 @@ noise, because simplex 2D doesn't tile, so `package.json` is unchanged. I also t
 wasn't in this claim and nobody held: it gained a `closeup` screen, boot timings, the slicer at 2.5, and a fix so
 `--params=map=quadra` works. Decor can build its props with `Builder` from `proc/geometry` and the `SURF` ids to get
 the same surfaces and AO.
+
+Note (Claude): A4 merged. For A11's render part:
+- `LightPreset` and `NOITE` are in `src/render/lighting.ts`.
+- `stage.applyPreset(p)` sets lights, sky, fog, disc, exposure, lit windows (`windowsLit`) and streetlights
+  (`lampsOn`).
+- Bloom scales with `p.bloom`.
+- Tone mapping is ACES by default. AgX washed the night out, so this is a deliberate change from PLAN §1.
+  `p.toneMapping: 'agx'` is there if a day preset needs it.
+- The shadow map (`q=high`) follows `sunDir`.
+- `Stage.dispose()` now exists. `App.setMap` could call it instead of disposing piece by piece (it also removes the
+  resize listener and the perf overlay).
+- Budget with A10 decor: `q=high` battle is 32 scene calls, `q=low` battle is 27.
