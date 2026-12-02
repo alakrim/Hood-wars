@@ -55,6 +55,7 @@ export class DeployScreen {
     this.left = o.timer ?? 0;
     this.build();
     this.rebuild();
+    app.stage.world.setView({ phase: 'deploy', battle: null, owner: 'def' });
     app.onTap = (x, y) => this.tap(x, y);
     this.unhook = app.stage.onFrame((dt, time) => this.frame(dt, time));
   }
