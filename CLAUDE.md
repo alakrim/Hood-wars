@@ -1,5 +1,7 @@
 # Vulgo (repo: Hood-wars)
 
+Follow COLLAB.md.
+
 A mobile-first, multiplayer, two-layer strategy game on a **fictional** Rio hillside complexo.
 The strategic layer is a turn-based territory war. The tactical layer is a vertical Three.js battle on one block.
 The tone is heavy and realistic. The game is **Carioca Brazilian Portuguese first**, with English as an option.
