@@ -290,8 +290,18 @@ B is detailed in a PLAN revision once A ships.
 - **B10:** Lajeiro and Granadeiro.
 - **B11:** PWA.
 
-## 8. Baseline (filled in by A0)
-| Screen | q=low draw calls | q=high draw calls |
+## 8. Baseline
+Claude measured this before A0, in headless Chromium (SwiftShader) at 844×390, from `renderer.info.render`.
+
+| Screen | q=low calls / tris | q=high calls / tris |
 |---|---|---|
-| deploy | – | – |
-| battle | – | – |
+| menu | 45 / 21.4k | 45 / 21.4k |
+| deploy (def) | 27 / 21.4k | 27 / 21.4k |
+| battle | 27 / 29.5k | 27 / 29.5k |
+
+- **The menu costs 45 calls** because every streetlight glow sprite and light pool is its own draw call (about
+  20 on the asfalto). A1 and A4 batch them into one `Points` and one instanced pool mesh, which wins back
+  about 18 calls.
+- **The under-40 budget counts scene draws only.** The composer's full-screen passes (Bloom's mip chain is
+  about 10) are reported separately. On phones, their cost is fill rate, not draw calls, so bloom runs at half
+  resolution.
