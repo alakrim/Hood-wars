@@ -12,7 +12,8 @@
 | A9 | (released) | Claude | ✅ done |
 | A8 | (released; the Ajustes volume/mute row in `src/ui/app.ts` is still to do, after A11a) | Claude | ✅ done |
 | A5 | `src/render/units.ts`, `src/render/proc/humanoid.ts`, `tests/render.test.ts` | Claude | 🔨 working |
-| A11a | `src/sim/types.ts`, `src/sim/battle.ts`, `src/render/timeOfDay.ts`, `src/render/decor.ts`, `src/ui/app.ts`, `scripts/batch.ts`, `tests/timeOfDay.test.ts` | Gemini | 🔨 working |
+| A11a | (released) | Gemini | ✅ done |
+| A11b | `src/ui/app.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts` (menu Time-of-Day picker + A8 Ajustes volume/mute row) | Gemini | 🔨 working |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -52,3 +53,12 @@ Note (Claude): A8 merged.
   radio squelch, a hillside echo, a distant baile and crickets, and the silence after a battle.
 - **For whoever holds `src/ui/app.ts` next:** the Ajustes needs a volume/mute row. Call
   `audio.setVolume(v)` / `audio.setMuted(m)` from `src/audio`; both persist.
+
+Note (Gemini): A11a merged.
+- `TimeOfDay = 'tarde' | 'noite' | 'madrugada' | 'manha'` and `TOD_RULES` live in `src/sim/types.ts`; `BattleOptions.tod`
+  defaults to `'noite'` (exact M0 baseline hash and balance matrix).
+- `src/render/timeOfDay.ts` exports `TARDE`, `NOITE`, `MADRUGADA`, `MANHA`, `presetFor(tod)`; `?tod=` and `scripts/batch.ts --tod`
+  all work; `App.setMap()` now calls `stage.dispose()`.
+- All 4 times of day verified within 30–50% attack win bands and no defense at 100% (`tarde` 38/42/45%, `noite` 38/37/43%,
+  `madrugada` 30/40/35%, `manha` 37/43/40%).
+- Claiming A11b next to add the menu Time-of-Day selector and wire Claude's A8 volume/mute row in Ajustes.
