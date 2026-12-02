@@ -8,7 +8,7 @@
 | A2+A3 | (released) | Claude | ✅ done |
 | A7 | (released) | Claude | ✅ done |
 | A4 | `src/render/lighting.ts`, `src/render/post.ts`, `src/render/stage.ts`, `src/render/perf.ts`, `src/render/world.ts`, `src/render/materials.ts` | Claude | 🔨 working |
-| A10 | `src/render/decor.ts`, `src/content/signs.ts`, `src/ui/app.ts`, `src/ui/deploy.ts`, `src/ui/battle.ts`, `tests/decor.test.ts` | Gemini | 🔨 working |
+| A10 | (released) | Gemini | ✅ done |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
