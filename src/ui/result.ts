@@ -4,9 +4,10 @@ import { HEROES } from '../content/heroes';
 import { t } from '../i18n';
 import { h } from './dom';
 import type { App } from './app';
+import { resenhaFor, showResenha } from './resenha';
 
 /** After the fight: who held the block, what it cost, and what happened to the names. */
-export function showResult(app: App, r: BattleResult, _b: Battle, side: Side, enemyTpl: string, again: () => void): void {
+export function showResult(app: App, r: BattleResult, b: Battle, side: Side, enemyTpl: string, again: () => void): void {
   const won = r.winner === side;
   const title = side === 'atk' ? (won ? 'res.atk.win' : 'res.atk.loss') : won ? 'res.def.win' : 'res.def.loss';
   const enemy: Side = side === 'atk' ? 'def' : 'atk';
@@ -41,7 +42,13 @@ export function showResult(app: App, r: BattleResult, _b: Battle, side: Side, en
             row(t('res.fled'), ours.fled, theirs.fled))),
         h('div', {}, h('div', { class: 'lbl' }, t('res.heroes')), ...fates)),
       h('div', { class: 'btns' },
+        h('button', { class: 'btn ghost resenha-btn', onclick: () => openResenha() }, `${t('resenha.open')} 💬`),
         h('button', { class: 'btn ghost', onclick: () => { el.remove(); app.menu(); } }, t('res.menu')),
         h('button', { class: `btn ${side === 'def' ? 'def' : ''}`, onclick: () => { el.remove(); again(); } }, t('res.again')))));
   app.ui.append(el);
+
+  // The Resenha: the bonde's group chat about the baque you just had. Cosmetic, so its seed is just random.
+  const msgs = resenhaFor(r, b, side, Math.floor(Math.random() * 1e9));
+  const members = b.soldiers.filter((s) => s.side === side).length;
+  const openResenha = () => showResenha(app.ui, msgs, t(`map.${app.mapId}`), members, () => {});
 }

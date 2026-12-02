@@ -201,3 +201,39 @@ button:disabled { opacity: 0.35; cursor: default; }
   .panel { width: min(230px, 60vw); }
   .tray { left: calc(52px + var(--safe-l)); }
 }
+
+/* ---- A9: banter on the radio, and the Resenha (the bonde's group chat after the baque) */
+.radio div.chat::before { background: #8fa6cf; }
+.radio div.morro { font-style: italic; color: #d8cfbf; }
+.radio div.morro::before { background: #c9a46a; }
+
+.resenha { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(3,4,8,0.55); }
+.resenha .phone {
+  width: min(380px, 92vw); height: min(560px, 92vh); display: flex; flex-direction: column;
+  background: #0f1513; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.55);
+}
+.resenha .head { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; background: #17201d; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.resenha .avatar { width: 32px; height: 32px; border-radius: 50%; background: #24302c; display: grid; place-items: center; font-size: 16px; }
+.resenha .meta { flex: 1; display: flex; flex-direction: column; line-height: 1.15; }
+.resenha .meta b { font-family: var(--display); font-weight: 700; letter-spacing: 0.02em; font-size: 16px; }
+.resenha .meta span { font-size: 11px; color: var(--muted); }
+.resenha .chat {
+  flex: 1; overflow-y: auto; padding: 10px 10px 4px; display: flex; flex-direction: column; gap: 6px;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(255,255,255,0.018) 0 2px, transparent 3px) 0 0 / 22px 22px,
+    #0b100e;
+}
+.resenha .bubble {
+  align-self: flex-start; max-width: 86%; background: #1b2522; border-radius: 2px 10px 10px 10px;
+  padding: 5px 9px 6px; font-size: 13.5px; line-height: 1.3; animation: pop 0.18s ease-out;
+}
+.resenha .bubble .who { font-size: 11.5px; font-weight: 600; margin-bottom: 1px; }
+.resenha .bubble.mom { background: #22201b; }
+.resenha .sys {
+  align-self: center; font-size: 12px; color: #b8b2a7; background: rgba(255,255,255,0.05);
+  padding: 3px 10px; border-radius: 8px; margin: 6px 0; font-style: italic; animation: pop 0.3s ease-out;
+}
+.resenha .typing { min-height: 22px; padding: 3px 12px 6px; font-size: 11.5px; color: #7fc4a4; font-style: italic; background: #0b100e; }
+@keyframes pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.result .resenha-btn { margin-right: auto; }

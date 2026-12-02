@@ -6,6 +6,7 @@ import { soldierPos } from '../render/units';
 import { t } from '../i18n';
 import { h, vibrate } from './dom';
 import { Labels, squadNames } from './labels';
+import { Banter, type Line, type Voice } from '../content/banter';
 import type { App } from './app';
 
 export interface BattleScreenOptions {
@@ -44,6 +45,11 @@ export class BattleScreen {
   private refacing: number;
   private endAt = -1;
   private lastRadio: Record<string, number> = {};
+  /** Radio banter and the morro's reactions (cosmetic, its own RNG). */
+  private banter = new Banter(Math.floor(Math.random() * 1e9));
+  private lastSaid = 0;
+  private lullGap = 10;
+  private heardFirstShot = false;
   private unhook: () => void;
   private v = new THREE.Vector3();
   private w = new THREE.Vector3();
@@ -193,6 +199,7 @@ export class BattleScreen {
         steps++;
         for (const e of b.drainEvents()) this.onEvent(e);
       }
+      if (!b.result && time - this.lastSaid > this.lullGap) this.lull();
     } else if (this.endAt < 0) {
       for (const e of b.drainEvents()) this.onEvent(e);
       this.endAt = time;
@@ -249,6 +256,10 @@ export class BattleScreen {
     const fx = this.app.stage.fx;
     switch (e.t) {
       case 'shot': {
+        if (!this.heardFirstShot) {
+          this.heardFirstShot = true;
+          this.chat(this.banter.morro('firstShot', 0.85), 'morro');
+        }
         const s = b.soldiers[e.from];
         const tg = b.soldiers[e.to];
         this.app.stage.units.muzzle(b, s, 0, this.v);
@@ -299,6 +310,7 @@ export class BattleScreen {
         fx.rojao(from, PAL.call[e.call]);
         if (e.side === own) { this.say(t('radio.callOwn', { call: t(`call.${e.call}`) })); vibrate([25, 40, 25]); }
         else this.say(t('radio.callEnemy'), 'enemy');
+        this.chat(this.banter.morro('rojao', 0.3), 'morro');
         break;
       }
       case 'momento': {
@@ -313,6 +325,7 @@ export class BattleScreen {
         break;
       case 'reforcoArrived':
         if (e.side !== own) this.say(t('radio.reforcoEnemy'), 'enemy');
+        else this.chat(this.banter.morro('reforco', 0.6), 'morro');
         break;
       case 'sound':
         if (!this.o.replay && e.forSide === own) {
@@ -326,6 +339,7 @@ export class BattleScreen {
         break;
       case 'overtime':
         this.say(t('radio.overtime'), 'bad');
+        this.chat(this.banter.morro('overtime', 0.9), 'morro');
         break;
       case 'trigger': {
         const q = b.squads[e.squad];
@@ -355,7 +369,27 @@ export class BattleScreen {
     this.say(text, tone);
   }
 
+  /** A quiet stretch: someone on your side talks. */
+  private lull(): void {
+    const voices: Voice[] = [];
+    for (const q of this.b.squads) {
+      if (q.side !== this.side || q.reserve || q.routing) continue;
+      if (!q.soldiers.some((id) => this.b.soldiers[id].status === 'active')) continue;
+      const hero = q.plan.heroes?.[0];
+      voices.push({ squad: q.idx, name: this.names[q.idx], heroId: hero?.id ?? null, g: hero?.gender ?? 'm', kit: q.kit.id });
+    }
+    this.chat(this.banter.lull(voices), 'chat');
+    this.lullGap = 9 + Math.random() * 7;
+  }
+
+  private chat(line: Line | null, tone: string): void {
+    if (!line) return;
+    const text = t(line.key, line.p);
+    this.say(line.who ? `${line.who}: ${text}` : text, tone);
+  }
+
   private say(text: string, tone = ''): void {
+    this.lastSaid = this.now;
     const line = h('div', { class: tone }, text);
     this.radio.append(line);
     while (this.radio.children.length > 4) this.radio.firstElementChild?.remove();

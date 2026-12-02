@@ -1,0 +1,323 @@
+import type { BattleResult, SoldierTally } from '../sim/battle';
+import type { KitId, Side } from '../sim/types';
+
+/**
+ * The bonde's voice: radio banter in the lulls, the morro reacting, and the Resenha (the group chat after the baque).
+ *
+ * Pure and cosmetic. It reads the battle; it never touches `battle.rng` or anything the rules use, and it has its own
+ * seeded RNG, so a seed always gives the same lines. Everything comes out as i18n keys + params (text lives in
+ * `i18n/pt.ts` and `i18n/en.ts`).
+ *
+ * Tone (design bible §1.1, PLAN §3): laugh *with* the morro. The jokes are about the bonde, their mothers, their
+ * backs and their chinelos, never about the dead, the residents, or real places. No kill counts anywhere. When a
+ * hero dies, the Resenha stops joking.
+ */
+
+export class BanterRng {
+  private s: number;
+  constructor(seed: number) {
+    this.s = seed >>> 0;
+  }
+  next(): number {
+    this.s = (this.s + 0x6d2b79f5) >>> 0;
+    let t = this.s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  int(n: number): number {
+    return Math.floor(this.next() * n) % n;
+  }
+  pick<T>(a: readonly T[]): T {
+    return a[this.int(a.length)];
+  }
+}
+
+export type Params = Record<string, string | number>;
+
+/** A line to show: who says it (already a display name, or empty for the morro), an i18n key and its params. */
+export interface Line {
+  who: string;
+  key: string;
+  p: Params;
+}
+
+/** A squad as the banter sees it. */
+export interface Voice {
+  squad: number;
+  /** Display name: the hero's vulgo, or "Cria 1". */
+  name: string;
+  heroId: string | null;
+  g: 'm' | 'f';
+  kit: KitId;
+}
+
+/** How many quirk lines each hero has (`banter.<heroId>.<n>`, n from 1). */
+export const QUIRKS: Readonly<Record<string, number>> = { gato: 5, mira: 4, muralha: 5, tubarao: 5 };
+/** Lines any squad can say (`banter.any.<n>`). */
+export const GENERIC_LINES = 6;
+/** The morro reacting (`morro.<kind>.<n>`). */
+export const MORRO: Readonly<Record<MorroCue, number>> = { firstShot: 3, rojao: 3, overtime: 2, reforco: 2 };
+export type MorroCue = 'firstShot' | 'rojao' | 'overtime' | 'reforco';
+
+/** Radio banter during the fight. One per battle screen. */
+export class Banter {
+  private rng: BanterRng;
+  private used = new Set<string>();
+
+  constructor(seed: number) {
+    this.rng = new BanterRng(seed);
+  }
+
+  /** Someone on your side fills the silence. Heroes talk more. `null` when everyone's out of lines. */
+  lull(voices: readonly Voice[]): Line | null {
+    const pool: Array<{ v: Voice; key: string }> = [];
+    for (const v of voices) {
+      const n = v.heroId ? QUIRKS[v.heroId] ?? 0 : 0;
+      for (let i = 1; i <= n; i++) {
+        const key = `banter.${v.heroId}.${i}`;
+        if (!this.used.has(key)) for (let w = 0; w < 3; w++) pool.push({ v, key });
+      }
+      for (let i = 1; i <= GENERIC_LINES; i++) {
+        const key = `banter.any.${i}`;
+        if (!this.used.has(key)) pool.push({ v, key });
+      }
+    }
+    if (!pool.length) return null;
+    const { v, key } = this.rng.pick(pool);
+    this.used.add(key);
+    return { who: v.name, key, p: { name: v.name, g: v.g } };
+  }
+
+  /** The morro reacts to a moment of the baque. Not every time: `chance` of a line. */
+  morro(cue: MorroCue, chance = 1): Line | null {
+    if (this.rng.next() >= chance) return null;
+    const free: string[] = [];
+    for (let i = 1; i <= MORRO[cue]; i++) if (!this.used.has(`morro.${cue}.${i}`)) free.push(`morro.${cue}.${i}`);
+    if (!free.length) return null;
+    const key = this.rng.pick(free);
+    this.used.add(key);
+    return { who: '', key, p: {} };
+  }
+}
+
+// ---------------------------------------------------------------- the Resenha
+
+export interface ResenhaMsg {
+  /** 'msg' from someone, 'system' (left the group), 'mom' from a hero's mother. */
+  kind: 'msg' | 'system' | 'mom';
+  who: string;
+  /** Mother's label params, for kind 'mom'. */
+  whoKey?: string;
+  whoP?: Params;
+  key: string;
+  p: Params;
+}
+
+/** Everything about one soldier the Resenha needs, without the battle object. */
+export interface ResenhaSoldier {
+  id: number;
+  side: Side;
+  squad: number;
+  heroId: string | null;
+  g: 'm' | 'f';
+}
+
+export interface ResenhaInput {
+  result: BattleResult;
+  side: Side;
+  soldiers: readonly ResenhaSoldier[];
+  /** Display name per squad index (see ui/labels `squadNames`). */
+  squadNames: readonly string[];
+  /** Hero display names (vulgo) and genders, by hero id. */
+  heroes: Readonly<Record<string, { vulgo: string; g: 'm' | 'f' }>>;
+  seed: number;
+}
+
+interface SquadTotals {
+  squad: number;
+  name: string;
+  g: 'm' | 'f';
+  heroId: string | null;
+  /** Furthest any member moved, in metres. */
+  meters: number;
+  plateHits: number;
+  closeCalls: number;
+  hitsTaken: number;
+  shots: number;
+  hits: number;
+  climbs: number;
+  pinnedSecs: number;
+  routed: boolean;
+  rescues: number;
+  firstShotTick: number;
+}
+
+const M_PER_CELL = 3;
+const TICKS = 30;
+
+function totals(inp: ResenhaInput): SquadTotals[] {
+  const bySquad = new Map<number, SquadTotals>();
+  for (const s of inp.soldiers) {
+    if (s.side !== inp.side) continue;
+    const st: SoldierTally = inp.result.stats[s.id];
+    if (!st) continue;
+    let q = bySquad.get(s.squad);
+    if (!q) {
+      q = {
+        squad: s.squad, name: inp.squadNames[s.squad] ?? '?', g: 'm', heroId: null, meters: 0, plateHits: 0, closeCalls: 0,
+        hitsTaken: 0, shots: 0, hits: 0, climbs: 0, pinnedSecs: 0, routed: false, rescues: 0, firstShotTick: -1,
+      };
+      bySquad.set(s.squad, q);
+    }
+    if (s.heroId) {
+      q.heroId = s.heroId;
+      q.g = s.g;
+    }
+    q.meters = Math.max(q.meters, Math.round(st.cells * M_PER_CELL));
+    q.plateHits += st.plateHits;
+    q.closeCalls += st.closeCalls;
+    q.hitsTaken += st.hitsTaken;
+    q.shots += st.shots;
+    q.hits += st.hits;
+    q.climbs += st.ladders + st.jumps;
+    q.pinnedSecs = Math.max(q.pinnedSecs, Math.round(st.pinnedTicks / TICKS));
+    q.routed ||= st.routed;
+    q.rescues += st.rescues;
+    if (st.firstShotTick >= 0 && (q.firstShotTick < 0 || st.firstShotTick < q.firstShotTick)) q.firstShotTick = st.firstShotTick;
+  }
+  return [...bySquad.values()].sort((a, b) => a.squad - b.squad);
+}
+
+interface Award {
+  id: string;
+  q: SquadTotals;
+  p: Params;
+  /** Who replies to the award (defaults to the awarded squad). */
+  replyBy?: string;
+  replyP?: Params;
+}
+
+/** Award id → the best candidate, if anyone qualifies. `relaxed` drops the thresholds (to reach 3 awards). */
+function findAwards(qs: SquadTotals[], inp: ResenhaInput, relaxed: boolean): Award[] {
+  const out: Award[] = [];
+  const best = (f: (q: SquadTotals) => number, min: number) => {
+    let top: SquadTotals | null = null;
+    for (const q of qs) if (f(q) >= (relaxed ? Math.min(min, 1) : min) && (!top || f(q) > f(top))) top = q;
+    return top;
+  };
+  const chinelo = best((q) => q.meters, 30);
+  if (chinelo) out.push({ id: 'chinelo', q: chinelo, p: { m: chinelo.meters } });
+  const placa = best((q) => q.plateHits, 3);
+  if (placa) out.push({ id: 'placa', q: placa, p: { n: placa.plateHits } });
+  const reza = best((q) => (q.hitsTaken === 0 ? q.closeCalls : 0), 6);
+  if (reza) out.push({ id: 'reza', q: reza, p: { n: reza.closeCalls } });
+  const bala = best((q) => (q.shots >= 15 && q.hits * 4 < q.shots ? q.shots : 0), 15);
+  if (bala) out.push({ id: 'bala', q: bala, p: { n: bala.shots } });
+  const lagartixa = best((q) => q.climbs, 3);
+  if (lagartixa) out.push({ id: 'lagartixa', q: lagartixa, p: { n: lagartixa.climbs } });
+  const abraco = best((q) => q.pinnedSecs, 5);
+  if (abraco) out.push({ id: 'abraco', q: abraco, p: { s: abraco.pinnedSecs } });
+  const firsts = qs.filter((q) => q.firstShotTick >= 0).sort((a, b) => a.firstShotTick - b.firstShotTick);
+  if (firsts.length) out.push({ id: 'apressado', q: firsts[0], p: {} });
+  for (const q of qs) if (q.routed) out.push({ id: 'pao', q, p: {} });
+  // Anjo da Guarda: name who was pulled out, and let them reply.
+  for (const q of qs) {
+    if (q.rescues <= 0) continue;
+    const saved = inp.result.heroes.find((h) => h.side === inp.side && h.fate === 'ferido');
+    const who = saved ? inp.heroes[saved.heroId]?.vulgo : undefined;
+    if (who && who !== q.name) out.push({ id: 'anjo', q, p: { who }, replyBy: who, replyP: { name: q.name } });
+  }
+  return out;
+}
+
+/**
+ * The Resenha thread for your side: an opener by outcome, how the heroes came out of it, 3–4 joke awards from the
+ * battle's tallies, and a mother. If one of your heroes died, it's "{name} saiu do grupo.", a goodbye, and nothing else.
+ */
+export function resenha(inp: ResenhaInput): ResenhaMsg[] {
+  const rng = new BanterRng(inp.seed);
+  const won = inp.result.winner === inp.side;
+  const mine = inp.result.heroes.filter((h) => h.side === inp.side);
+  const hero = (id: string) => inp.heroes[id] ?? { vulgo: id, g: 'm' as const };
+  const alive = mine.filter((h) => h.fate === 'ok' || h.fate === 'fugiu' || h.fate === 'ferido');
+  const qs = totals(inp);
+  // Everyone on your side posts: living heroes by vulgo, the other squads by name ("Olheiro 1").
+  const voices = [...alive.map((h) => hero(h.heroId).vulgo), ...qs.filter((q) => !q.heroId).map((q) => q.name)];
+  const speaker = (not?: string) => {
+    const pool = voices.filter((v) => v !== not);
+    return pool.length ? rng.pick(pool) : voices[0] ?? '?';
+  };
+  const msgs: ResenhaMsg[] = [];
+  const outcome = `${inp.side}.${won ? 'win' : 'loss'}`;
+  msgs.push({ kind: 'msg', who: speaker(), key: `resenha.open.${outcome}.${1 + rng.int(2)}`, p: {} });
+
+  const dead = mine.filter((h) => h.fate === 'morto');
+  if (dead.length) {
+    for (const d of dead) {
+      const hd = hero(d.heroId);
+      msgs.push({ kind: 'system', who: '', key: 'resenha.left', p: { name: hd.vulgo, g: hd.g } });
+    }
+    const gone = new Set(dead.map((d) => hero(d.heroId).vulgo));
+    for (const d of dead) {
+      const hd = hero(d.heroId);
+      const pool = voices.filter((v) => !gone.has(v));
+      msgs.push({ kind: 'msg', who: pool.length ? rng.pick(pool) : '…', key: 'resenha.rip', p: { name: hd.vulgo, g: hd.g } });
+    }
+    return msgs;
+  }
+
+  const hurt = [1, 2, 3];
+  for (const h of mine) {
+    const hd = hero(h.heroId);
+    if (h.fate === 'ferido' && hurt.length) {
+      const n = hurt.splice(rng.int(hurt.length), 1)[0];
+      msgs.push({ kind: 'msg', who: hd.vulgo, key: `resenha.wounded.${n}`, p: { g: hd.g } });
+    }
+    if (h.fate === 'capturado') msgs.push({ kind: 'msg', who: speaker(hd.vulgo), key: 'resenha.captured', p: { name: hd.vulgo, g: hd.g } });
+  }
+
+  let awards = findAwards(qs, inp, false);
+  if (awards.length < 3) {
+    const seen = new Set(awards.map((a) => a.id));
+    for (const a of findAwards(qs, inp, true)) if (!seen.has(a.id)) { awards.push(a); seen.add(a.id); }
+  }
+  // Shuffle (seeded), keep 4, and don't give one squad more than two.
+  for (let i = awards.length - 1; i > 0; i--) {
+    const j = rng.int(i + 1);
+    [awards[i], awards[j]] = [awards[j], awards[i]];
+  }
+  const perSquad = new Map<number, number>();
+  awards = awards.filter((a) => {
+    const n = perSquad.get(a.q.squad) ?? 0;
+    if (n >= 2) return false;
+    perSquad.set(a.q.squad, n + 1);
+    return true;
+  }).slice(0, 4);
+  for (const a of awards) {
+    const pool = voices.filter((v) => v !== a.q.name && v !== a.replyBy);
+    const by = pool.length ? rng.pick(pool) : speaker(a.q.name);
+    msgs.push({ kind: 'msg', who: by, key: `award.${a.id}`, p: { name: a.q.name, g: a.q.g, ...a.p } });
+    msgs.push({ kind: 'msg', who: a.replyBy ?? a.q.name, key: `award.${a.id}.r`, p: { g: a.q.g, ...(a.replyP ?? {}) } });
+  }
+
+  const moms = alive.length ? alive : [];
+  if (moms.length) {
+    const m = hero(rng.pick(moms).heroId);
+    msgs.push({ kind: 'mom', who: '', whoKey: 'resenha.mom', whoP: { name: m.vulgo, g: m.g }, key: `resenha.mom.${1 + rng.int(4)}`, p: {} });
+  }
+  return msgs;
+}
+
+/** Every i18n key this module can produce, for the i18n completeness test. */
+export function allBanterKeys(): string[] {
+  const keys: string[] = [];
+  for (const [id, n] of Object.entries(QUIRKS)) for (let i = 1; i <= n; i++) keys.push(`banter.${id}.${i}`);
+  for (let i = 1; i <= GENERIC_LINES; i++) keys.push(`banter.any.${i}`);
+  for (const [cue, n] of Object.entries(MORRO)) for (let i = 1; i <= n; i++) keys.push(`morro.${cue}.${i}`);
+  for (const s of ['atk', 'def']) for (const o of ['win', 'loss']) for (const i of [1, 2]) keys.push(`resenha.open.${s}.${o}.${i}`);
+  keys.push('resenha.left', 'resenha.rip', 'resenha.captured', 'resenha.wounded.1', 'resenha.wounded.2', 'resenha.wounded.3', 'resenha.mom');
+  for (let i = 1; i <= 4; i++) keys.push(`resenha.mom.${i}`);
+  for (const a of ['chinelo', 'placa', 'reza', 'bala', 'lagartixa', 'abraco', 'apressado', 'pao', 'anjo']) keys.push(`award.${a}`, `award.${a}.r`);
+  return keys;
+}
