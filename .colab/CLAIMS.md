@@ -26,6 +26,7 @@
 | V1 (tone pass, human's direction) | (released) | Claude | ✅ done |
 | B6a (balance: Quadra becos 52%, Valão lajes 57% → 30–50%) | (released) | Claude | ✅ done |
 | B5+B9a (Denúncia, Carregamento convoys + ambush, Quadra Baile) | (released) | Gemini | ✅ done |
+| B10a (Wire B3 hero perks into tactical sim) | `src/sim/types.ts`, `src/sim/heroes.ts`, `src/sim/battle.ts`, `tests/heroes.test.ts`, `tests/sim.test.ts` | Gemini | 🔨 working |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
