@@ -43,6 +43,10 @@ button:disabled { opacity: 0.35; cursor: default; }
 .menu .map-pick button { background: var(--panel); border: 1px solid var(--line); border-radius: 3px; padding: 5px 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); }
 .menu .map-pick button.on { border-color: var(--sodium); color: var(--sodium); background: rgba(40, 28, 10, 0.85); }
 .menu .map-desc { color: var(--muted); font-size: 12px; margin-top: 5px; max-width: 340px; }
+.menu .tod-pick { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.menu .tod-pick button { background: var(--panel); border: 1px solid var(--line); border-radius: 3px; padding: 4px 9px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); }
+.menu .tod-pick button.on { border-color: var(--def); color: var(--def); background: rgba(14, 34, 52, 0.85); }
+.menu .tod-desc { color: #8c8980; font-size: 11px; margin-top: 4px; max-width: 340px; }
 .menu .actions { display: flex; flex-direction: column; gap: 10px; min-width: min(280px, 38vw); }
 .menu .big { text-align: left; padding: 12px 18px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--sodium); border-radius: 4px; }
 .menu .big b { display: block; font-size: clamp(24px, 6vh, 38px); font-weight: 800; letter-spacing: 0.04em; }
@@ -62,6 +66,8 @@ button:disabled { opacity: 0.35; cursor: default; }
 .modal .card { background: var(--panel-solid); border: 1px solid var(--line); border-radius: 6px; padding: 18px 20px; width: min(420px, 92vw); max-height: 92vh; overflow: auto; }
 .modal h2 { font-family: var(--display); margin: 0 0 12px; letter-spacing: 0.04em; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.vol-ctrl { display: inline-flex; align-items: center; gap: 8px; }
+.vol-ctrl input[type="range"] { width: 108px; accent-color: var(--sodium); }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
 .seg button { background: transparent; padding: 7px 12px; font-size: 15px; color: var(--muted); }
 .seg button.on { background: var(--sodium); color: #1b1206; }

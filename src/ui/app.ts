@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { Battle } from '../sim/battle';
 import { buildGrid, type Grid } from '../sim/grid';
 import type { Plan, Side, TimeOfDay } from '../sim/types';
-import { isTimeOfDay } from '../sim/types';
+import { isTimeOfDay, TIME_OF_DAY_ORDER } from '../sim/types';
 import { KITS } from '../content/kits';
 import { getMap, MAP_ORDER, type MapId } from '../content/maps/index';
 import { aiAttackPlan, ATK_TEMPLATES, ATTACK_ROSTER, defensePlan, DEF_TEMPLATES } from '../content/plans';
 import { Stage, type Quality } from '../render/stage';
 import { presetFor } from '../render/timeOfDay';
+import { audio } from '../audio';
 import { getLang, setLang, t } from '../i18n';
 import { h, vibrate } from './dom';
 import { DeployScreen, type DeploySquad } from './deploy';
@@ -170,13 +171,29 @@ export class App {
         class: id === this.mapId ? 'on' : '',
         onclick: () => this.setMap(id),
       }, t(`map.${id}`))));
+    const todDesc = h('div', { class: 'tod-desc' }, t(`tod.${this.tod}.d`));
+    const todBtns = TIME_OF_DAY_ORDER.map((tod) => {
+      const btn = h('button', {
+        class: tod === this.tod ? 'on' : '',
+        'data-tod': tod,
+        onclick: () => {
+          this.setTod(tod);
+          for (const b of todBtns) b.classList.toggle('on', b.dataset.tod === tod);
+          todDesc.textContent = t(`tod.${tod}.d`);
+        },
+      }, t(`tod.${tod}`));
+      return btn;
+    });
+    const todPick = h('div', { class: 'tod-pick', role: 'group', 'aria-label': t('menu.tod') }, ...todBtns);
     const el = h('div', { class: 'menu' },
       h('div', { class: 'brand' },
         h('div', { class: 'greet' }, t('menu.greeting')),
         h('h1', {}, 'VULGO'),
         h('div', { class: 'place' }, t('menu.place', { place: t(`map.${this.mapId}`) })),
         mapPick,
-        h('div', { class: 'map-desc' }, t(`map.${this.mapId}.d`))),
+        h('div', { class: 'map-desc' }, t(`map.${this.mapId}.d`)),
+        todPick,
+        todDesc),
       h('div', { class: 'actions' },
         h('button', { class: 'big', onclick: () => this.attack() }, h('b', {}, t('menu.attack')), h('span', {}, t('menu.attack.sub'))),
         h('button', { class: 'big def', onclick: () => this.defend() }, h('b', {}, t('menu.defend')), h('span', {}, t('menu.defend.sub'))),
@@ -206,10 +223,30 @@ export class App {
     const save = () => {
       try { localStorage.setItem('vulgo.settings', JSON.stringify(this.settings)); } catch { /* ignore */ }
     };
+    const volSlider = h('input', {
+      type: 'range', min: '0', max: '100', step: '5',
+      value: String(Math.round(audio.prefs.volume * 100)),
+      'aria-label': t('set.sound'),
+    }) as HTMLInputElement;
+    volSlider.addEventListener('input', () => {
+      const v = Number(volSlider.value) / 100;
+      audio.setVolume(v);
+      if (v > 0 && audio.prefs.muted) {
+        audio.setMuted(false);
+        modal.remove();
+        this.settingsModal();
+      }
+    });
+    const soundRow = h('div', { class: 'row' },
+      h('span', {}, t('set.sound')),
+      h('div', { class: 'vol-ctrl' },
+        volSlider,
+        seg([['0', t('set.on')], ['1', t('set.mute')]], audio.prefs.muted ? '1' : '0', (v) => audio.setMuted(v === '1'))));
     const modal = h('div', { class: 'modal', onclick: (e: Event) => { if (e.target === modal) { modal.remove(); this.menu(); } } },
       h('div', { class: 'card' },
         h('h2', {}, t('set.title')),
         h('div', { class: 'row' }, h('span', {}, t('set.lang')), seg([['pt', 'Português (Carioca)'], ['en', 'English']], getLang(), (v) => setLang(v as 'pt' | 'en'))),
+        soundRow,
         h('div', { class: 'row' }, h('span', {}, t('set.quality')), seg([['low', t('set.quality.low')], ['high', t('set.quality.high')]], this.settings.quality, (v) => { this.settings.quality = v as Quality; save(); })),
         h('div', { class: 'row' }, h('span', {}, t('set.flashes')), seg([['1', t('set.on')], ['0', t('set.off')]], this.settings.flashes ? '1' : '0', (v) => {
           this.settings.flashes = v === '1';
