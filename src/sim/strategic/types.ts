@@ -1,0 +1,264 @@
+/**
+ * Pure strategic simulation types (Phase B · M1 Um Morro, design bible §5).
+ * No DOM, no three.js, no trig, seeded Rng only.
+ */
+
+import type { BattleResult } from '../battle';
+import type { MapDef } from '../grid';
+import type { AttackEdge, SectorArchetype } from '../mapgen';
+import type { HeroDef, KitId, Plan, TimeOfDay } from '../types';
+
+export type FactionId = 'bonde' | 'firma';
+export const FACTIONS: readonly FactionId[] = ['bonde', 'firma'];
+export const otherFaction = (f: FactionId): FactionId => (f === 'bonde' ? 'firma' : 'bonde');
+
+export type SectorKind =
+  | 'entrada'
+  | 'boca'
+  | 'feira'
+  | 'quadra'
+  | 'instituicao'
+  | 'residencial'
+  | 'valao'
+  | 'mirante'
+  | 'topo';
+
+export type LinkKind = 'acesso' | 'beco' | 'laje' | 'pinguela' | 'trilha';
+
+export interface SectorDef {
+  id: string;
+  /** Fictional Carioca place name (proper noun; stays Portuguese in both locales). */
+  name: string;
+  kind: SectorKind;
+  /** Mapgen archetype used when generating this sector's tactical diorama. */
+  archetype: SectorArchetype;
+  /** Optional hand-authored map id ('uma-laje' | 'quadra' | 'valao') when undamaged/base. */
+  mapId?: string;
+  /** Elevation tier on the hillside (0 = asfalto edge, 4 = summit). */
+  tier: number;
+  /** 2D hillside coordinates for the B2 3D morro renderer (x left..right, y uphill). */
+  pos: readonly [number, number];
+  /** Base cash paid each Manhã when held. */
+  yieldCash: number;
+  /** Base manpower gained each Manhã when held. */
+  yieldManpower: number;
+  /** Passive Heat added each turn while active. */
+  baseHeat: number;
+  /** Fixed deterministic diorama seed for this sector. */
+  seed: number;
+  /** Starting owner in a standard M1 match (null = neutral). */
+  startOwner: FactionId | null;
+  /** True if this sector is a faction's Boca Principal (Domínio win target). */
+  bocaPrincipal?: FactionId;
+}
+
+export interface LinkDef {
+  id: string;
+  a: string;
+  b: string;
+  kind: LinkKind;
+  /** Maximum squads that can cross this link in a single turn. */
+  cap: number;
+  /** Hidden from rivals until used or revealed by Topo / high Comunidade. */
+  hidden?: boolean;
+}
+
+export interface MorroGraph {
+  id: string;
+  name: string;
+  sectors: readonly SectorDef[];
+  links: readonly LinkDef[];
+}
+
+export type DefTemplateName = 'fechaEntrada' | 'lajesAltas' | 'defesaElastica';
+export type OperacaoPosture = 'entocar' | 'dispersar' | 'segurar';
+export type IntelLevel = 'none' | 'partial' | 'full';
+export type ComunidadeTier = 'fechada' | 'neutra' | 'desconfiada' | 'revoltada';
+
+export interface StrategicSquad {
+  id: string;
+  faction: FactionId;
+  kit: KitId;
+  sectorId: string;
+  /** Readiness 0..1 (recovers at Manhã when not fighting). */
+  strength: number;
+  /** Persistent heroes attached to this squad (B3 builds on this). */
+  heroes: HeroDef[];
+  /** Prontidão: held ready to reinforce adjacent battles via Reforço. */
+  prontidao: boolean;
+  /** Skipping the next turn (e.g. after Entocar in an Operação). */
+  entocadoUntilTurn: number;
+  /** Optional serialized rifle id (B4 Arsenal com História). */
+  weaponSerial?: string;
+}
+
+export interface SectorState {
+  id: string;
+  owner: FactionId | null;
+  /** 0..100 local Heat (Calor). 60+ risks Madrugada Operação; 90+ freezes via Ocupação. */
+  heat: number;
+  /** 0..100 local Comunidade trust (drives intel, recruitment and X9 leaks). */
+  comunidade: number;
+  /** Vertical floor upgrades built here (0..2). Inherited by whoever captures the sector. */
+  puxadinho: number;
+  /** Cell indices scarred by previous battles (passed straight into mapgen). */
+  scarCells: number[];
+  /** Turn number until which an Ocupação freezes this sector (0 = active). */
+  occupiedUntilTurn: number;
+  /** Offline Plano de Defesa fallback template. */
+  defenseTemplate: DefTemplateName;
+  /** Optional player-edited tactical Plano de Defesa. */
+  customPlan?: Plan;
+  /** Vulgos of fallen defender heroes commemorated on walls here (design bible §5.12). */
+  muralVulgos: string[];
+  /** Chosen posture if an Operação hits this sector at Madrugada. */
+  operacaoPosture: OperacaoPosture;
+  /** Turn of the last battle in this sector (0 = none). */
+  lastBattleTurn: number;
+}
+
+export interface FactionState {
+  id: FactionId;
+  cash: number;
+  manpower: number;
+  respeito: number;
+  /** Consecutive Manhãs holding the Topo + majority threshold (2 = Dono do Morro). */
+  donoStreak: number;
+}
+
+export type TurnPhase = 'orders' | 'baque' | 'ended';
+
+export type StrategicOrder =
+  | { type: 'move'; faction: FactionId; from: string; to: string; linkId: string; squadIds: string[] }
+  | { type: 'baque'; faction: FactionId; from: string; to: string; linkId: string; squadIds: string[] }
+  | { type: 'prontidao'; faction: FactionId; squadId: string; enabled: boolean }
+  | { type: 'recruit'; faction: FactionId; sectorId: string; kit: KitId }
+  | { type: 'mutirao'; faction: FactionId; sectorId: string }
+  | { type: 'arrego'; faction: FactionId; sectorId: string }
+  | { type: 'puxadinho'; faction: FactionId; sectorId: string }
+  | { type: 'operacaoPosture'; faction: FactionId; sectorId: string; posture: OperacaoPosture };
+
+export interface OrderValidation {
+  ok: boolean;
+  reason?: string;
+}
+
+export interface Confronto {
+  id: string;
+  turn: number;
+  tod: TimeOfDay;
+  sectorId: string;
+  fromSectorId: string;
+  linkId: string;
+  linkKind: LinkKind;
+  attacker: FactionId;
+  /** Null when taking a neutral/unclaimed sector (auto-claims if undefended or fights local holdouts). */
+  defender: FactionId | null;
+  atkSquadIds: string[];
+  defSquadIds: string[];
+  reserveDefSquadIds: string[];
+  attackEdge: AttackEdge;
+  seed: number;
+  resolved: boolean;
+}
+
+/**
+ * Snapshot handed from the strategic layer into tactical deploy/battle.
+ * Bridges B1 strategic state to existing tactical `Battle` + `mapgen`.
+ */
+export interface ConfrontoBrief {
+  confronto: Confronto;
+  mapDef: MapDef;
+  tod: TimeOfDay;
+  seed: number;
+  atkSquads: StrategicSquad[];
+  defSquads: StrategicSquad[];
+  reserveDefSquads: StrategicSquad[];
+  defTemplate: DefTemplateName;
+  defCustomPlan?: Plan;
+  puxadinho: number;
+  scarCells: number[];
+  attackEdge: AttackEdge;
+  intelLevel: IntelLevel;
+  /** True if attacker gets the uphill surprise edge (Trilha da Mata). */
+  uphillRaid: boolean;
+}
+
+export interface ConfrontoResolution {
+  confrontoId: string;
+  winner: FactionId;
+  sectorCaptured: boolean;
+  heatAdded: number;
+  comunidadeDelta: number;
+  atkLost: number;
+  defLost: number;
+}
+
+export interface SectorIntel {
+  sectorId: string;
+  owner: FactionId | null;
+  /** Visible troop count band: exact if own/high-intel, range if adjacent/Topo, null if blind. */
+  squadCountMin: number | null;
+  squadCountMax: number | null;
+  exactSquads: number | null;
+  heatVisible: boolean;
+  operacaoWarning: boolean;
+  intelLevel: IntelLevel;
+}
+
+export interface ChronicleEntry {
+  turn: number;
+  day: number;
+  tod: TimeOfDay;
+  kind:
+    | 'capture'
+    | 'held'
+    | 'operacao'
+    | 'ocupacao'
+    | 'mutirao'
+    | 'puxadinho'
+    | 'mural'
+    | 'victory';
+  sectorId?: string;
+  faction?: FactionId;
+  params: Record<string, string | number>;
+}
+
+export type WinReason = 'donoDoMorro' | 'dominio' | 'respeito';
+
+export interface WinResult {
+  winner: FactionId;
+  reason: WinReason;
+  turn: number;
+}
+
+export interface MorroState {
+  seed: number;
+  rngState: number;
+  turn: number;
+  day: number;
+  tod: TimeOfDay;
+  phase: TurnPhase;
+  maxTurns: number;
+  atencao: number;
+  factions: Record<FactionId, FactionState>;
+  sectors: Record<string, SectorState>;
+  squads: StrategicSquad[];
+  nextSquadSeq: number;
+  nextConfrontoSeq: number;
+  pendingOrders: Record<FactionId, StrategicOrder[]>;
+  ordersSubmitted: Record<FactionId, boolean>;
+  confrontos: Confronto[];
+  chronicle: ChronicleEntry[];
+  win: WinResult | null;
+}
+
+export interface ApplyBattleInput {
+  confrontoId: string;
+  result: BattleResult;
+  /** Optional explicit surviving squad IDs (if omitted, computed from BattleResult casualties). */
+  survivingAtkIds?: string[];
+  survivingDefIds?: string[];
+  /** Optional cell indices scarred during the fight. */
+  newScarCells?: number[];
+}
