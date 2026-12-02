@@ -116,6 +116,7 @@ export const PT: Record<string, string> = {
   'hud.replay': 'REPLAY',
   'hud.live.atk': 'BAQUE AO VIVO',
   'hud.live.def': 'DEFESA AO VIVO',
+  'hud.director': 'Câmera',
 
   'radio.killEnemy': 'Derrubou um deles.',
   'radio.killOwn': 'Baixa no bonde: {squad}.',

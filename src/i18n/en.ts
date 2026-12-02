@@ -119,6 +119,7 @@ export const EN: Record<string, string> = {
   'hud.replay': 'REPLAY',
   'hud.live.atk': 'LIVE RAID',
   'hud.live.def': 'LIVE DEFENSE',
+  'hud.director': 'Director',
 
   'radio.killEnemy': 'One of theirs is down.',
   'radio.killOwn': 'Man down: {squad}.',
