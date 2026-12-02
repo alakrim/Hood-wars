@@ -113,14 +113,14 @@ for (const q of tiers) {
     const info = await frame(page);
     const file = join(out, `${screen}-${q}.png`);
     await page.screenshot({ path: file });
-    rows.push({ screen, q, calls: info.calls, tris: info.tris, fps: info.fps, boot: info.boot, cam: info.cam, file });
+    rows.push({ screen, q, scene: info.scene, calls: info.calls, tris: info.tris, fps: info.fps, boot: info.boot, cam: info.cam, file });
     await ctx.close();
   }
 }
 await browser.close();
 await server.close();
 
-console.table(rows.map(({ screen, q, calls, tris, fps, boot }) => ({ screen, q, calls, tris, fps, boot })));
+console.table(rows.map(({ screen, q, scene, calls, tris, fps, boot }) => ({ screen, q, scene, calls, tris, fps, boot })));
 writeFileSync(join(out, 'report.json'), JSON.stringify({ params: extra, dsf, seed, rows }, null, 2));
 if (errors) {
   console.error(`${errors} page/console error(s)`);

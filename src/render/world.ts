@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { K, type Grid } from '../sim/grid';
 import { PAL, pick, visRng } from './palette';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Builder, SURF } from './proc/geometry';
 import { GLOW_TEX } from './proc/textures';
 import { makeMaterials, SECTION, SECTION_EARTH, type Materials } from './materials';
@@ -36,6 +37,8 @@ export interface World {
   decor: Decor;
   setBarricades(cells: number[]): void;
   lampLights: THREE.PointLight[];
+  /** Time of day: lit-window brightness (1 = night) and whether the streetlights are on. */
+  setLights(windowsLit: number, lampsOn: boolean): void;
   /** Boot cost: surface texture and the world mesh bake (with AO), in ms. */
   timings: { surfaceMs: number; bakeMs: number };
   /** What decor reacts to (phase, time of day, the battle, who holds the block). */
@@ -187,7 +190,7 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   const t0 = performance.now();
   const worldMesh = new THREE.Mesh(b.geometry({ ao: true }), mats.world);
   bakeMs = performance.now() - t0;
-  worldMesh.receiveShadow = true;
+  worldMesh.userData.shadow = true; // casts and receives the sun or moon's shadow on q=high
   group.add(worldMesh);
 
   // ---- Tier Slicer section caps: a flat plate over every solid the cut passes through, so a sliced block reads
@@ -241,6 +244,7 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
     const geo = new THREE.CylinderGeometry(0.34, 0.3, 0.92, 14);
     geo.translate(0, 0.46, 0);
     const mesh = new THREE.InstancedMesh(geo, mats.tank, tanks.length);
+    mesh.userData.shadow = true;
     tanks.forEach((p, i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)));
     group.add(mesh);
     const lid = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.36, 0.36, 0.06, 14), mats.tankLid, tanks.length);
@@ -274,17 +278,20 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
     group.add(new THREE.Mesh(lb.geometry(), mats.prop));
   }
 
-  // ---- streetlights: pole, sodium head, glow, light pool (+ a few real lights)
+  // ---- streetlights: pole, sodium head, glow, light pool, light cone (+ a few real lights on q=high).
+  // Glows are one Points batch and pools one merged mesh, so the lamps cost a few draw calls in total.
   const glowTex = GLOW_TEX();
   const lampLights: THREE.PointLight[] = [];
   const lampHeads: THREE.Vector3[] = [];
+  const lampFx: THREE.Object3D[] = [];
+  /** One lamp on the block buzzes on and off, like they do. */
+  const faulty = g.lamps.length > 1 ? 1 : -1;
   {
     const lb = new Builder();
-    const poolMat = new THREE.MeshBasicMaterial({
-      map: glowTex, color: PAL.sodium, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending,
-      depthWrite: false, clippingPlanes: clipping, toneMapped: false,
-    });
-    for (const lc of g.lamps) {
+    const pools: THREE.BufferGeometry[] = [];
+    const cones: THREE.BufferGeometry[] = [];
+    const glows: Array<{ p: THREE.Vector3; size: number; flick: number }> = [];
+    g.lamps.forEach((lc, li) => {
       const x = lc % W;
       const y = Math.floor(lc / W);
       const base = g.band[lc];
@@ -294,22 +301,34 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
       lb.box(px - 0.25, base + 1.3, pz - 0.03, px + 0.03, base + 1.36, pz + 0.03, PAL.metal, PAL.metal, 1);
       const head = new THREE.Vector3(px - 0.22, base + 1.26, pz);
       lampHeads.push(head);
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: PAL.sodium, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-      glow.position.copy(head);
-      glow.scale.setScalar(0.9);
-      group.add(glow);
-      const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), poolMat);
-      pool.rotation.x = -Math.PI / 2;
-      pool.position.set(head.x, base + 0.02, head.z);
-      group.add(pool);
+      glows.push({ p: head, size: 0.9, flick: li === faulty ? 1 : 0 });
+      const pool = new THREE.PlaneGeometry(4.6, 4.6);
+      pool.rotateX(-Math.PI / 2);
+      pool.translate(head.x, base + 0.02, head.z);
+      pools.push(pool);
+      const h = head.y - base;
+      const cone = new THREE.ConeGeometry(1.25, h, 20, 1, true);
+      cone.translate(head.x, base + h / 2, head.z);
+      cones.push(cone);
       if (quality === 'high') {
         const pl = new THREE.PointLight(PAL.sodium, 2.2, 5.5, 1.6);
         pl.position.copy(head);
+        pl.userData.flick = li === faulty;
         group.add(pl);
         lampLights.push(pl);
       }
-    }
+    });
     group.add(new THREE.Mesh(lb.geometry(), mats.prop));
+    if (glows.length) {
+      lampFx.push(glowPoints(glows, glowTex, clipping, mats.lights.uTime));
+      const poolMesh = new THREE.Mesh(mergeGeometries(pools), new THREE.MeshBasicMaterial({
+        map: glowTex, color: PAL.sodium, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending,
+        depthWrite: false, clippingPlanes: clipping, toneMapped: false,
+      }));
+      const coneMesh = new THREE.Mesh(mergeGeometries(cones), coneMaterial(clipping));
+      coneMesh.renderOrder = 1;
+      lampFx.push(poolMesh, coneMesh);
+    }
   }
 
   // ---- decor (Gemini's from A1 on): gato wiring and rebar today; signs, laundry, pixação, Caramelo next
@@ -320,20 +339,23 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   // ---- the asfalto's streetlights and the city below
   {
     const lb = new Builder();
+    const pools: THREE.BufferGeometry[] = [];
+    const glows: Array<{ p: THREE.Vector3; size: number; flick: number }> = [];
     for (let x = -8; x < W + 8; x += 3) {
       const px = cellX0(x) + 0.5;
       const pz = cellZ0(-2) + 0.5;
       lb.box(px - 0.03, 0, pz - 0.03, px + 0.03, 1.6, pz + 0.03, PAL.metal, PAL.metal, 1);
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: PAL.sodium, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-      glow.position.set(px, 1.6, pz);
-      glow.scale.setScalar(1.1);
-      group.add(glow);
-      const pool = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ map: glowTex, color: PAL.sodium, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-      pool.rotation.x = -Math.PI / 2;
-      pool.position.set(px, 0.01, pz);
-      group.add(pool);
+      glows.push({ p: new THREE.Vector3(px, 1.6, pz), size: 1.1, flick: 0 });
+      const pool = new THREE.PlaneGeometry(4, 4);
+      pool.rotateX(-Math.PI / 2);
+      pool.translate(px, 0.01, pz);
+      pools.push(pool);
     }
     group.add(new THREE.Mesh(lb.geometry(), mats.propFree));
+    lampFx.push(glowPoints(glows, glowTex, [], mats.lights.uTime));
+    lampFx.push(new THREE.Mesh(mergeGeometries(pools), new THREE.MeshBasicMaterial({
+      map: glowTex, color: PAL.sodium, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+    })));
 
     const n = 2600;
     const pos = new Float32Array(n * 3);
@@ -356,6 +378,7 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
     }));
     group.add(pts);
   }
+  for (const o of lampFx) group.add(o);
 
   // ---- pick / highlight tiles, one per standable node
   const tileGeo = new THREE.PlaneGeometry(0.92, 0.92);
@@ -409,7 +432,20 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
     barricadeGroup.add(mesh);
   };
 
+  let lampsOn = true;
+  const setLights = (windowsLit: number, on: boolean) => {
+    mats.lights.uLit.value = windowsLit;
+    lampsOn = on;
+    for (const o of lampFx) o.visible = on;
+    for (const l of lampLights) l.visible = on;
+  };
+
   const update = (t: number) => {
+    mats.lights.uTime.value = t;
+    if (lampsOn) {
+      const f = buzz(t);
+      for (const l of lampLights) if (l.userData.flick) l.intensity = 2.2 * f;
+    }
     fires.forEach((f, i) => {
       const flick = 0.85 + 0.15 * Math.sin(t * 13 + i * 3) + 0.1 * Math.sin(t * 29 + i);
       f.scale.set(0.8 * flick, 1.15 * flick, 1);
@@ -420,5 +456,83 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   const setView = (v: Partial<DecorView>) => Object.assign(view, v);
 
   const timings = { surfaceMs: mats.surfaceMs, bakeMs };
-  return { group, coords, tiles, clip, maxLevel, materials: mats, decor, timings, setBarricades, lampLights, setView, update };
+  return { group, coords, tiles, clip, maxLevel, materials: mats, decor, timings, setBarricades, lampLights, setLights, setView, update };
+}
+
+/** A faulty sodium lamp: mostly on, with stutters and the odd dropout. Same curve as the glow shader's. */
+function buzz(t: number): number {
+  const a = Math.sin(t * 23.0) * Math.sin(t * 7.3 + 1.7);
+  const drop = Math.sin(t * 0.9) > 0.86 ? 0.15 : 1;
+  return Math.max(0.1, Math.min(1, 0.75 + 0.5 * a)) * drop;
+}
+
+/** Lamp glows as one Points draw. `flick` marks the faulty lamp. */
+function glowPoints(
+  glows: Array<{ p: THREE.Vector3; size: number; flick: number }>, tex: THREE.Texture, clipping: THREE.Plane[], uTime: { value: number },
+): THREE.Points {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(glows.flatMap((g) => [g.p.x, g.p.y, g.p.z]), 3));
+  geo.setAttribute('aSize', new THREE.Float32BufferAttribute(glows.map((g) => g.size), 1));
+  geo.setAttribute('aFlick', new THREE.Float32BufferAttribute(glows.map((g) => g.flick), 1));
+  const mat = new THREE.PointsMaterial({
+    size: 1, map: tex, color: PAL.sodium, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    toneMapped: false, clippingPlanes: clipping,
+  });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = uTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aSize;\nattribute float aFlick;\nvarying float vFlick;')
+      // world-size points: undo three's missing 1/tan(fov/2) so a glow is `aSize` units across, like the old sprites
+      .replace('gl_PointSize = size;', 'gl_PointSize = size * aSize * projectionMatrix[1][1];')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvFlick = aFlick;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying float vFlick;')
+      .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+float bz = clamp(0.75 + 0.5 * sin(uTime * 23.0) * sin(uTime * 7.3 + 1.7), 0.1, 1.0) * (sin(uTime * 0.9) > 0.86 ? 0.15 : 1.0);
+diffuseColor.a *= mix(1.0, bz, vFlick);`);
+  };
+  mat.customProgramCacheKey = () => 'vulgo-glow-v1';
+  return new THREE.Points(geo, mat);
+}
+
+/** Sodium light falling through the night air: brightest at the lamp, fading to the ground and at the edges. */
+function coneMaterial(clipping: THREE.Plane[]): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: PAL.sodium.clone() }, uStrength: { value: 0.16 } },
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <clipping_planes_pars_vertex>
+      varying float vH;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vH = uv.y;
+        #include <begin_vertex>
+        #include <project_vertex>
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mvPosition.xyz);
+        #include <clipping_planes_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <clipping_planes_pars_fragment>
+      uniform vec3 uColor;
+      uniform float uStrength;
+      varying float vH;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        #include <clipping_planes_fragment>
+        float facing = abs(dot(normalize(vN), normalize(vV)));
+        float a = uStrength * pow(vH, 1.6) * facing * facing;
+        gl_FragColor = vec4(uColor * a, 1.0);
+      }`,
+    clipping: true,
+    clippingPlanes: clipping,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
 }

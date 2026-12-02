@@ -24,26 +24,32 @@ export interface Materials {
   surface: THREE.DataTexture;
   /** How long the surface texture took to generate, in ms. */
   surfaceMs: number;
+  /** Shared uniforms: world time (s) for flicker, and lit-window brightness from the time of day. */
+  lights: { uTime: { value: number }; uLit: { value: number } };
 }
 
 /** Colour of a building cut open by the Tier Slicer: a flat, dark cross-section instead of its inside. */
-export const SECTION = new THREE.Color('#5d554c');
+export const SECTION = new THREE.Color('#463f38');
 /** Section colour for the hill itself (ground, stairs, earth) cut by the slicer: darker than the buildings. */
-export const SECTION_EARTH = new THREE.Color('#2e2a26');
+export const SECTION_EARTH = new THREE.Color('#221f1c');
 
 export function makeMaterials(clipping: THREE.Plane[], quality: 'low' | 'high'): Materials {
   const t0 = performance.now();
   const surface = surfaceTexture(quality === 'high' ? 512 : 256);
   surface.anisotropy = quality === 'high' ? 4 : 2;
   const surfaceMs = performance.now() - t0;
-  const world = new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clipping, side: THREE.DoubleSide });
+  const lights = { uTime: { value: 0 }, uLit: { value: 1 } };
+  // clipShadows: what the Tier Slicer cuts away doesn't cast a shadow either.
+  const world = new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clipping, clipShadows: true, side: THREE.DoubleSide });
   patchSurfaces(world, surface);
+  const windows = new THREE.MeshBasicMaterial({ clippingPlanes: clipping, toneMapped: false });
+  patchWindows(windows, lights);
   return {
     world,
-    prop: new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clipping }),
+    prop: new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clipping, clipShadows: true }),
     propFree: new THREE.MeshLambertMaterial({ vertexColors: true }),
-    windows: new THREE.MeshBasicMaterial({ clippingPlanes: clipping, toneMapped: false }),
-    tank: new THREE.MeshLambertMaterial({ color: PAL.tank, clippingPlanes: clipping }),
+    windows,
+    tank: new THREE.MeshLambertMaterial({ color: PAL.tank, clippingPlanes: clipping, clipShadows: true }),
     tankLid: new THREE.MeshLambertMaterial({ color: '#1f4f7c', clippingPlanes: clipping }),
     tire: new THREE.MeshLambertMaterial({ color: '#141414', clippingPlanes: clipping }),
     wire: new THREE.LineBasicMaterial({ color: PAL.wire, clippingPlanes: clipping }),
@@ -51,7 +57,35 @@ export function makeMaterials(clipping: THREE.Plane[], quality: 'low' | 'high'):
     clipping,
     surface,
     surfaceMs,
+    lights,
   };
+}
+
+/**
+ * Lit windows follow the time of day (`uLit`), and the blue ones are TVs: they flicker with the cuts of whatever's
+ * on, each on its own rhythm (by instance).
+ */
+function patchWindows(mat: THREE.MeshBasicMaterial, lights: Materials['lights']): void {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = lights.uTime;
+    sh.uniforms.uLit = lights.uLit;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vPhase;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvPhase = float(gl_InstanceID) * 1.618;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uLit;\nvarying float vPhase;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float lit = step(0.12, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
+  float tv = lit * step(diffuseColor.r + 0.05, diffuseColor.b);
+  float cut = floor(uTime * (1.3 + fract(vPhase) * 1.7) + vPhase * 7.0);
+  float shot = 0.55 + 0.45 * fract(sin(cut * 12.9898 + vPhase) * 43758.5453);
+  float wobble = 0.9 + 0.1 * sin(uTime * 17.0 + vPhase * 5.0);
+  diffuseColor.rgb *= mix(1.0, shot * wobble, tv);
+  diffuseColor.rgb *= mix(1.0, uLit, lit);
+}`);
+  };
+  mat.customProgramCacheKey = () => 'vulgo-windows-v1';
 }
 
 /**
