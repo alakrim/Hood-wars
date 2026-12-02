@@ -390,7 +390,8 @@ function attackQuadra(g: Grid, id: AtkTemplateId): Plan {
           sq(g, 'a-cria2', 'cria', 10, 4, N, 'flanquear'),
           reserve,
         ],
-        schedule: [{ at: 14, do: 'reforco' }, { at: 26, do: 'segura' }, { at: 38, do: 'avanca' }],
+        // B6a: the Reforço comes later (was 14 s): becos had been winning 54%.
+        schedule: [{ at: 24, do: 'reforco' }, { at: 26, do: 'segura' }, { at: 38, do: 'avanca' }],
       };
     case 'lajes':
       return {
@@ -404,7 +405,8 @@ function attackQuadra(g: Grid, id: AtkTemplateId): Plan {
           sq(g, 'a-cria2', 'cria', 9, 4, N, 'flanquear'),
           reserve,
         ],
-        schedule: [{ at: 10, do: 'reforco' }, { at: 32, do: 'avanca' }],
+        // B6a: the Reforço comes earlier (was 10 s): lajes had been winning under 30%.
+        schedule: [{ at: 6, do: 'reforco' }, { at: 32, do: 'avanca' }],
       };
   }
 }
@@ -418,10 +420,11 @@ function attackValao(g: Grid, id: AtkTemplateId): Plan {
         squads: [
           sq(g, 'a-olh', 'olheiro', 1, 4, N, 'segurar'),
           sq(g, 'a-cont1', 'contencao', 2, 4, NE, 'segurar', { heroes: [HEROES.mira], trigger: { cond: 'signal', action: 'avancar' } }),
-          sq(g, 'a-cont2', 'contencao', 11, 4, NW, 'avancar'),
+          // B6a: a second wave at 30 s (it had been winning 62-77% outside the noite).
+          sq(g, 'a-cont2', 'contencao', 11, 4, NW, 'segurar', { trigger: { cond: 't30', action: 'avancar' } }),
           sq(g, 'a-barr', 'barricadeiro', 6, 4, N, 'avancar'),
           sq(g, 'a-cria1', 'cria', 3, 4, N, 'flanquear', { heroes: [HEROES.gato], trigger: { cond: 'enemyClose', action: 'momento' } }),
-          sq(g, 'a-cria2', 'cria', 10, 4, N, 'flanquear'),
+          sq(g, 'a-cria2', 'cria', 10, 4, N, 'segurar', { trigger: { cond: 't30', action: 'flanquear' } }),
           reserve,
         ],
         schedule: [{ at: 8, do: 'sinal' }, { at: 14, do: 'reforco' }, { at: 28, do: 'avanca' }],
@@ -432,7 +435,8 @@ function attackValao(g: Grid, id: AtkTemplateId): Plan {
         squads: [
           sq(g, 'a-olh', 'olheiro', 1, 4, N, 'segurar'),
           sq(g, 'a-cont1', 'contencao', 10, 3, N, 'avancar', { heroes: [HEROES.mira] }),
-          sq(g, 'a-cont2', 'contencao', 3, 3, N, 'avancar'),
+          // B6a: the second Contenção waits for 30 s (becos had been winning 63% at manhã).
+          sq(g, 'a-cont2', 'contencao', 3, 3, N, 'segurar', { trigger: { cond: 't30', action: 'avancar' } }),
           sq(g, 'a-barr', 'barricadeiro', 3, 2, N, 'avancar'),
           sq(g, 'a-cria1', 'cria', 3, 4, N, 'flanquear', { heroes: [HEROES.gato], trigger: { cond: 'enemyClose', action: 'momento' } }),
           sq(g, 'a-cria2', 'cria', 10, 4, N, 'flanquear'),
@@ -452,7 +456,8 @@ function attackValao(g: Grid, id: AtkTemplateId): Plan {
           sq(g, 'a-cria2', 'cria', 9, 4, N, 'flanquear'),
           reserve,
         ],
-        schedule: [{ at: 8, do: 'sinal' }, { at: 14, do: 'reforco' }, { at: 30, do: 'avanca' }],
+        // B6a: the Reforço comes later (was 14 s): lajes had been winning 57% at noite.
+        schedule: [{ at: 8, do: 'sinal' }, { at: 18, do: 'reforco' }, { at: 30, do: 'avanca' }],
       };
   }
 }

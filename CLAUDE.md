@@ -129,17 +129,25 @@ phone-landscape viewport like 844×390 (`locale: 'pt-BR'` to see Carioca).
 - **`npm run shots`** does all of this for you and seeds `Math.random`. At `q=high` with `--dsf=2`, SwiftShader is slow
   enough that Playwright's real clicks time out, so click through the DOM (`el.click()`) instead.
 
-## Balance baseline (20 seeds, AI vs AI, noite)
+## Balance baseline (20 seeds, AI vs AI)
+
+**Noite**
 
 | Block | Attack plans (win) | Defense plans (hold) |
 |---|---|---|
 | Largo da Boca (uma-laje) | escadaria 38%, becos 37%, lajes 43% | fechaEntrada 22%, lajesAltas 70%, defesaElastica 90% |
-| Quadra do Baile | escadaria 35%, becos 52%, lajes 33% | fechaEntrada 15%, lajesAltas 78%, defesaElastica 87% |
-| Escadaria do Valão | escadaria 48%, becos 37%, lajes 57% | fechaEntrada 15%, lajesAltas 72%, defesaElastica 72% |
+| Quadra do Baile | escadaria 35%, becos 38%, lajes 35% | fechaEntrada 22%, lajesAltas 87%, defesaElastica 83% |
+| Escadaria do Valão | escadaria 37%, becos 35%, lajes 42% | fechaEntrada 17%, lajesAltas 80%, defesaElastica 90% |
 
 - **Placement matters a lot, by design.** Keep each attack plan within roughly 30–50%, and don't let any defense
   plan reach 100%.
-- **Two plans sit just outside the band:** Quadra becos (52%) and Valão lajes (57%).
+- **Time of day counts too.** After B6a, every attack plan on every block is within 30–50% at all four times
+  (`npm run sim:batch -- 20 --map all --tod all`). The highest defense hold is 98% (Quadra defesaElastica, tarde).
+- **B6a's changes** are AI attack-plan timing only:
+  - Quadra becos Reforço at 24 s, Quadra lajes Reforço at 6 s;
+  - Valão lajes Reforço at 18 s, Valão becos second Contenção holds until 30 s;
+  - Valão escadaria's second wave (Contenção + Cria) waits until 30 s.
+- **Uma Laje is unchanged.**
 - **`BattleStats` changed nothing:** A7 left the Uma Laje matrix byte-identical.
 
 ## Where we left off
@@ -167,7 +175,6 @@ phone-landscape viewport like 844×390 (`locale: 'pt-BR'` to see Carioca).
 
 - **Not tested on a real phone:** performance and the audio mix are unmeasured and unheard. Run `?perf=1` and listen.
 - **The Carioca voice** (`src/i18n/voice.pt.ts`) needs a native review.
-- **Balance:** two plans sit outside the 30–50% band on the new blocks.
 - **Portrait** works but is cramped.
 - **Still missing:** ammo, persistent heroes. The defense push is simulated in-app.
 
