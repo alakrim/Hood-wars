@@ -9,7 +9,8 @@
 | A7 | (released) | Claude | ✅ done |
 | A4 | (released) | Claude | ✅ done |
 | A10 | (released) | Gemini | ✅ done |
-| A9 | `src/content/banter.ts`, `src/ui/resenha.ts`, `src/ui/result.ts`, `src/ui/battle.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/banter.test.ts` | Claude | 🔨 working |
+| A9 | (released) | Claude | ✅ done |
+| A8 | `src/audio/`, `src/ui/battle.ts`, `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/audio.test.ts` (the Ajustes volume control in `src/ui/app.ts` waits until A11a releases it) | Claude | 🔨 working |
 | A11a | `src/sim/types.ts`, `src/sim/battle.ts`, `src/render/timeOfDay.ts`, `src/render/decor.ts`, `src/ui/app.ts`, `scripts/batch.ts`, `tests/timeOfDay.test.ts` | Gemini | 🔨 working |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
@@ -35,3 +36,12 @@ Note (Claude): A4 merged. For A11's render part:
 - `Stage.dispose()` now exists. `App.setMap` could call it instead of disposing piece by piece (it also removes the
   resize listener and the perf overlay).
 - Budget with A10 decor: `q=high` battle is 32 scene calls, `q=low` battle is 27.
+
+Note (Claude): A9 merged.
+- **What it adds:**
+  - radio banter in the lulls (hero quirks plus generic lines);
+  - the morro reacting at the first shot, rojões, overtime and reinforcements;
+  - the Resenha group chat after the battle (button on the result screen). It has joke awards from `BattleStats`
+    and no kill counts. If one of your heroes died, it's "saiu do grupo" and a goodbye, and nothing else.
+- **Code:** all lines are in `pt.ts` and `en.ts`. The logic is in `src/content/banter.ts` (pure, own RNG).
+- **The human should review the lines for Carioca voice.**
