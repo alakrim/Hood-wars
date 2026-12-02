@@ -13,7 +13,7 @@ export function resenhaFor(r: BattleResult, b: Battle, side: Side, seed: number)
   return resenha({
     result: r,
     side,
-    soldiers: b.soldiers.map((s) => ({ id: s.id, side: s.side, squad: s.squad, heroId: s.hero?.id ?? null, g: s.hero?.gender ?? 'm' })),
+    soldiers: b.soldiers.map((s) => ({ id: s.id, side: s.side, squad: s.squad, heroId: s.hero?.id ?? null, g: s.hero?.gender ?? 'm', alive: s.status !== 'dead' })),
     squadNames: squadNames(b),
     heroes,
     seed,

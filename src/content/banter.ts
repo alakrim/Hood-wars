@@ -5,12 +5,14 @@ import type { KitId, Side } from '../sim/types';
  * The bonde's voice: radio banter in the lulls, the morro reacting, and the Resenha (the group chat after the baque).
  *
  * Pure and cosmetic. It reads the battle; it never touches `battle.rng` or anything the rules use, and it has its own
- * seeded RNG, so a seed always gives the same lines. Everything comes out as i18n keys + params (text lives in
- * `i18n/pt.ts` and `i18n/en.ts`).
+ * seeded RNG, so a seed always gives the same lines. Everything comes out as i18n keys + params (the voice lives in
+ * `i18n/voice.pt.ts` and `i18n/voice.en.ts`).
  *
- * Tone (design bible §1.1, PLAN §3): laugh *with* the morro. The jokes are about the bonde, their mothers, their
- * backs and their chinelos, never about the dead, the residents, or real places. No kill counts anywhere. When a
- * hero dies, the Resenha stops joking.
+ * Tone (the human's direction after Phase A; design bible §1.1): **no silly humour.** Dark, heavy, gritty gallows
+ * humour from the bonde about themselves: their bodies, their mothers, the money, the state, the life. Profanity now
+ * and then, never in every line. Never at residents as targets, never at the dead, never real places, no kill counts.
+ * Right after one of yours dies, nobody jokes: the radio gives a grief line (`banter.grief.*`) and the Resenha says
+ * goodbye and stops.
  */
 
 export class BanterRng {
@@ -53,11 +55,17 @@ export interface Voice {
 }
 
 /** How many quirk lines each hero has (`banter.<heroId>.<n>`, n from 1). */
-export const QUIRKS: Readonly<Record<string, number>> = { gato: 5, mira: 4, muralha: 5, tubarao: 5 };
+export const QUIRKS: Readonly<Record<string, number>> = { gato: 6, mira: 5, muralha: 5, tubarao: 5 };
 /** Lines any squad can say (`banter.any.<n>`). */
-export const GENERIC_LINES = 6;
+export const GENERIC_LINES = 10;
+/** What gets said once the silence after a death is over (`banter.grief.*`). Never a joke. */
+export const GRIEF_LINES = 3;
 /** The morro reacting (`morro.<kind>.<n>`). */
-export const MORRO: Readonly<Record<MorroCue, number>> = { firstShot: 3, rojao: 3, overtime: 2, reforco: 2 };
+export const MORRO: Readonly<Record<MorroCue, number>> = { firstShot: 4, rojao: 3, overtime: 2, reforco: 2 };
+/** Variants per Resenha pool. */
+export const OPENERS = 3;
+export const RIPS = 3;
+export const MOMS = 5;
 export type MorroCue = 'firstShot' | 'rojao' | 'overtime' | 'reforco';
 
 /** Radio banter during the fight. One per battle screen. */
@@ -99,6 +107,12 @@ export class Banter {
     this.used.add(key);
     return { who: '', key, p: {} };
   }
+  /** The first thing said on your side after one of yours dies. Somebody who's still standing says it. */
+  grief(voices: readonly Voice[]): Line | null {
+    if (!voices.length) return null;
+    const v = this.rng.pick(voices);
+    return { who: v.name, key: `banter.grief.${1 + this.rng.int(GRIEF_LINES)}`, p: { name: v.name, g: v.g } };
+  }
 }
 
 // ---------------------------------------------------------------- the Resenha
@@ -121,6 +135,8 @@ export interface ResenhaSoldier {
   squad: number;
   heroId: string | null;
   g: 'm' | 'f';
+  /** Still breathing at the end (default true). A squad with nobody left neither posts nor gets an award. */
+  alive?: boolean;
 }
 
 export interface ResenhaInput {
@@ -151,6 +167,8 @@ interface SquadTotals {
   routed: boolean;
   rescues: number;
   firstShotTick: number;
+  /** Members still alive at the end. */
+  alive: number;
 }
 
 const M_PER_CELL = 3;
@@ -166,7 +184,7 @@ function totals(inp: ResenhaInput): SquadTotals[] {
     if (!q) {
       q = {
         squad: s.squad, name: inp.squadNames[s.squad] ?? '?', g: 'm', heroId: null, meters: 0, plateHits: 0, closeCalls: 0,
-        hitsTaken: 0, shots: 0, hits: 0, climbs: 0, pinnedSecs: 0, routed: false, rescues: 0, firstShotTick: -1,
+        hitsTaken: 0, shots: 0, hits: 0, climbs: 0, pinnedSecs: 0, routed: false, rescues: 0, firstShotTick: -1, alive: 0,
       };
       bySquad.set(s.squad, q);
     }
@@ -174,6 +192,7 @@ function totals(inp: ResenhaInput): SquadTotals[] {
       q.heroId = s.heroId;
       q.g = s.g;
     }
+    if (s.alive !== false) q.alive++;
     q.meters = Math.max(q.meters, Math.round(st.cells * M_PER_CELL));
     q.plateHits += st.plateHits;
     q.closeCalls += st.closeCalls;
@@ -241,7 +260,8 @@ export function resenha(inp: ResenhaInput): ResenhaMsg[] {
   const mine = inp.result.heroes.filter((h) => h.side === inp.side);
   const hero = (id: string) => inp.heroes[id] ?? { vulgo: id, g: 'm' as const };
   const alive = mine.filter((h) => h.fate === 'ok' || h.fate === 'fugiu' || h.fate === 'ferido');
-  const qs = totals(inp);
+  // The dead don't post and don't get joked about: only squads with someone left standing take part.
+  const qs = totals(inp).filter((q) => q.alive > 0);
   // Everyone on your side posts: living heroes by vulgo, the other squads by name ("Olheiro 1").
   const voices = [...alive.map((h) => hero(h.heroId).vulgo), ...qs.filter((q) => !q.heroId).map((q) => q.name)];
   const speaker = (not?: string) => {
@@ -250,7 +270,7 @@ export function resenha(inp: ResenhaInput): ResenhaMsg[] {
   };
   const msgs: ResenhaMsg[] = [];
   const outcome = `${inp.side}.${won ? 'win' : 'loss'}`;
-  msgs.push({ kind: 'msg', who: speaker(), key: `resenha.open.${outcome}.${1 + rng.int(2)}`, p: {} });
+  msgs.push({ kind: 'msg', who: speaker(), key: `resenha.open.${outcome}.${1 + rng.int(OPENERS)}`, p: {} });
 
   const dead = mine.filter((h) => h.fate === 'morto');
   if (dead.length) {
@@ -259,10 +279,12 @@ export function resenha(inp: ResenhaInput): ResenhaMsg[] {
       msgs.push({ kind: 'system', who: '', key: 'resenha.left', p: { name: hd.vulgo, g: hd.g } });
     }
     const gone = new Set(dead.map((d) => hero(d.heroId).vulgo));
+    const rips = [1, 2, 3].slice(0, RIPS);
     for (const d of dead) {
       const hd = hero(d.heroId);
       const pool = voices.filter((v) => !gone.has(v));
-      msgs.push({ kind: 'msg', who: pool.length ? rng.pick(pool) : '…', key: 'resenha.rip', p: { name: hd.vulgo, g: hd.g } });
+      const n = rips.length ? rips.splice(rng.int(rips.length), 1)[0] : 1;
+      msgs.push({ kind: 'msg', who: pool.length ? rng.pick(pool) : '…', key: `resenha.rip.${n}`, p: { name: hd.vulgo, g: hd.g } });
     }
     return msgs;
   }
@@ -304,7 +326,7 @@ export function resenha(inp: ResenhaInput): ResenhaMsg[] {
   const moms = alive.length ? alive : [];
   if (moms.length) {
     const m = hero(rng.pick(moms).heroId);
-    msgs.push({ kind: 'mom', who: '', whoKey: 'resenha.mom', whoP: { name: m.vulgo, g: m.g }, key: `resenha.mom.${1 + rng.int(4)}`, p: {} });
+    msgs.push({ kind: 'mom', who: '', whoKey: 'resenha.mom', whoP: { name: m.vulgo, g: m.g }, key: `resenha.mom.${1 + rng.int(MOMS)}`, p: {} });
   }
   return msgs;
 }
@@ -314,10 +336,12 @@ export function allBanterKeys(): string[] {
   const keys: string[] = [];
   for (const [id, n] of Object.entries(QUIRKS)) for (let i = 1; i <= n; i++) keys.push(`banter.${id}.${i}`);
   for (let i = 1; i <= GENERIC_LINES; i++) keys.push(`banter.any.${i}`);
+  for (let i = 1; i <= GRIEF_LINES; i++) keys.push(`banter.grief.${i}`);
   for (const [cue, n] of Object.entries(MORRO)) for (let i = 1; i <= n; i++) keys.push(`morro.${cue}.${i}`);
-  for (const s of ['atk', 'def']) for (const o of ['win', 'loss']) for (const i of [1, 2]) keys.push(`resenha.open.${s}.${o}.${i}`);
-  keys.push('resenha.left', 'resenha.rip', 'resenha.captured', 'resenha.wounded.1', 'resenha.wounded.2', 'resenha.wounded.3', 'resenha.mom');
-  for (let i = 1; i <= 4; i++) keys.push(`resenha.mom.${i}`);
+  for (const s of ['atk', 'def']) for (const o of ['win', 'loss']) for (let i = 1; i <= OPENERS; i++) keys.push(`resenha.open.${s}.${o}.${i}`);
+  keys.push('resenha.left', 'resenha.captured', 'resenha.wounded.1', 'resenha.wounded.2', 'resenha.wounded.3', 'resenha.mom');
+  for (let i = 1; i <= RIPS; i++) keys.push(`resenha.rip.${i}`);
+  for (let i = 1; i <= MOMS; i++) keys.push(`resenha.mom.${i}`);
   for (const a of ['chinelo', 'placa', 'reza', 'bala', 'lagartixa', 'abraco', 'apressado', 'pao', 'anjo']) keys.push(`award.${a}`, `award.${a}.r`);
   return keys;
 }

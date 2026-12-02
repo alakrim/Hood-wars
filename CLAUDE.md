@@ -54,6 +54,15 @@ Before committing: `npm run typecheck && npm test`. If you touched kits, combat 
    - Everything fictional: no real faction, favela, person or police-unit names.
    - Residents are never targets. Collateral is shown through lit windows and Comunidade.
    - Weight comes from consequence (named heroes, permadeath, epilogues), never gore or kill-feed glamour.
+   - **Humour is dark, heavy and gritty, never silly** (the human's direction after Phase A). It's gallows humour from
+     the bonde about themselves: their bodies, their mothers, the money, the state, the life.
+     - Profanity now and then (porra, caralho, puta que pariu), never in every line. A test keeps it between 10% and
+       40% of the voice lines.
+     - Never at residents as targets, never at the dead, no kill counts.
+     - Right after one of yours dies, the radio goes quiet, then grieves. The Resenha says goodbye and stops. The
+       Memorial never jokes.
+     - The voice lives in `src/i18n/voice.pt.ts` (source) and `voice.en.ts`, layered over `pt.ts`/`en.ts`. In English
+       the swearing stays Portuguese, like the slang.
 6. **Don't use `npx playwright install`.** Chromium is preinstalled; `require('playwright')` works as is. From ESM
    (`scripts/*.mjs`), load it through `createRequire`.
 7. **Render, audio and banter rules** (PLAN §3):
@@ -77,8 +86,10 @@ src/sim/battle.ts    Battle: squads, suppression, morale/rout (Segura! rallies),
                      Reforço, downed heroes (20 s bleed-out / dragged out), Ponto + 90 s + 15 s overtime, events,
                      result. `battle.stats` / `result.stats`: per-soldier tallies, written by the sim, never read.
 src/sim/mapgen.ts    Deterministic block generator (Quadra, Valão) with validation. sim/strategic/: M1 (Gemini, B1).
-src/content/         kits.ts, heroes.ts, maps/, plans.ts, signs.ts; banter.ts: lull banter, the morro reacting,
-                     resenha() (pure, own seeded RNG, i18n keys out)
+src/content/         kits.ts, heroes.ts, maps/, plans.ts, signs.ts, vulgos.ts; banter.ts: lull banter, grief, the
+                     morro reacting, resenha() (pure, own seeded RNG, i18n keys out)
+src/sim/heroes.ts    B3 persistent heroes: HeroRoster, applyBattleToHeroes, wounds, perks, Memorial epitaphs
+src/i18n/            pt.ts (source) + en.ts UI strings; voice.pt.ts + voice.en.ts: the bonde's voice, layered on top
 src/render/          stage.ts (renderer, camera, Timer, Tier Slicer, applyPreset, dispose), world.ts (the diorama,
                      lamps batched, section caps, heightAt), proc/ (noise, surfaceTexture, ao Heightfield, box
                      Builder with SURF ids + AO + hidden-face culling, humanoid), materials.ts (surfaces via
@@ -155,7 +166,7 @@ phone-landscape viewport like 844×390 (`locale: 'pt-BR'` to see Carioca).
 **Known gaps**
 
 - **Not tested on a real phone:** performance and the audio mix are unmeasured and unheard. Run `?perf=1` and listen.
-- **The Carioca lines** (`banter.*`, `morro.*`, `resenha.*`, `award.*` in `i18n/pt.ts`) need a native review.
+- **The Carioca voice** (`src/i18n/voice.pt.ts`) needs a native review.
 - **Balance:** two plans sit outside the 30–50% band on the new blocks.
 - **Portrait** works but is cramped.
 - **Still missing:** ammo, persistent heroes. The defense push is simulated in-app.

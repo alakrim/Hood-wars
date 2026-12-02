@@ -47,17 +47,20 @@ and its history are in `.colab/`). **No external media: every texture, model, so
 - Rojões, radio squelch, a hillside echo, a distant baile, crickets.
 - The silence when it ends.
 
-**Humour** (the Carioca kind: with the morro, never at the dead or the residents)
+**Humour**: dark, heavy and gritty, never silly. It's the bonde's gallows humour about themselves, with a *porra*
+here and a *caralho* there. It's never at the residents or the dead.
 
 - **Radio banter in the lulls:**
-  - **Gato** brags, then: *"Se eu cair dessa laje, não conta pra minha mãe."*
-  - **Muralha:** *"Essa placa pesa mais que minha sogra."*
+  - **Gato:** *"Minha mãe já separou a roupa do meu enterro. Disse que é pra não dar trabalho."*
+  - **Muralha:** *"Trinta e um anos. Velho pra caralho pra essa vida."*
   - **Mira** mostly says *"..."*
-- **The morro reacts:** *"Da laje: 'Foi gol?'"*
+- **When one of yours dies,** the radio goes quiet, and then: *"Foco. Depois a gente chora."*
+- **The morro reacts:** *"Rojão de novo. Os cachorros nem latem mais."*
 - **The Resenha:** after every baque, the bonde's group chat, with joke awards from what actually happened.
-  - *Pé de Chinelo*, *Placa de Ouro*, *Mãe Rezou*; no kill counts.
-  - Somebody's mother posts in the wrong group.
-  - If a hero died, it reads *"saiu do grupo."* and nothing else.
+  - *Patrocinado: gastou 92 balas. Cada uma é um quilo de feijão, caralho.*
+  - A mother writes *"Se tu morrer eu te mato."*
+  - If a hero died, it reads *"saiu do grupo."*, a goodbye, and nothing else.
+- **The street signs:** *Velas e Coroas*; *Jesus volta. A luz não.*
 
 **More to play:** three blocks (*Largo da Boca*, *Quadra do Baile*, *Escadaria do Valão*) from a deterministic
 map generator. Time of day changes who sees whom.

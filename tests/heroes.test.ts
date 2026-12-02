@@ -9,8 +9,10 @@ import { KITS } from '../src/content/kits';
 import { HEROES } from '../src/content/heroes';
 import { UMA_LAJE } from '../src/content/maps/umaLaje';
 import { aiAttackPlan, defensePlan } from '../src/content/plans';
-import { PT } from '../src/i18n/pt';
-import { EN } from '../src/i18n/en';
+import { DICTS } from '../src/i18n/index';
+
+const PT = DICTS.pt;
+const EN = DICTS.en;
 
 const grid = buildGrid(UMA_LAJE);
 const fight = (seed: number) => {

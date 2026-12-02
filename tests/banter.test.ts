@@ -4,9 +4,12 @@ import { KITS } from '../src/content/kits';
 import { HEROES } from '../src/content/heroes';
 import { UMA_LAJE } from '../src/content/maps/umaLaje';
 import { aiAttackPlan, defensePlan } from '../src/content/plans';
-import { allBanterKeys, Banter, resenha, type ResenhaInput, type Voice } from '../src/content/banter';
-import { PT } from '../src/i18n/pt';
-import { EN } from '../src/i18n/en';
+import { allBanterKeys, Banter, GRIEF_LINES, resenha, type ResenhaInput, type Voice } from '../src/content/banter';
+import { DICTS } from '../src/i18n/index';
+import { VOICE_PT } from '../src/i18n/voice.pt';
+
+const PT = DICTS.pt;
+const EN = DICTS.en;
 
 const grid = buildGrid(UMA_LAJE);
 const heroes = Object.fromEntries(Object.entries(HEROES).map(([id, h]) => [id, { vulgo: h.vulgo, g: h.gender }]));
@@ -100,9 +103,26 @@ describe('the Resenha', () => {
     const dead: BattleResult = { ...r, heroes: r.heroes.map((h) => (h === mine ? { ...h, fate: 'morto' as const } : h)) };
     const msgs = resenha(input(b, dead, 'atk', 1));
     expect(msgs.map((m) => m.key)).toContain('resenha.left');
-    expect(msgs[msgs.length - 1].key).toBe('resenha.rip');
+    expect(msgs[msgs.length - 1].key).toMatch(/^resenha\.rip\.\d$/);
     expect(awards(msgs)).toHaveLength(0);
     expect(msgs.some((m) => m.kind === 'mom')).toBe(false);
+  });
+
+  it('never posts from, or jokes about, a squad with nobody left alive', () => {
+    for (const seed of [2, 3, 5, 8, 13, 21]) {
+      const b = battle(seed);
+      const r = b.runToEnd();
+      for (const side of ['atk', 'def'] as const) {
+        const inp = input(b, r, side, seed);
+        inp.soldiers = b.soldiers.map((s) => ({ id: s.id, side: s.side, squad: s.squad, heroId: s.hero?.id ?? null, g: s.hero?.gender ?? 'm', alive: s.status !== 'dead' }));
+        const wiped = new Set(b.squads.filter((q) => q.side === side && q.soldiers.every((id) => b.soldiers[id].status === 'dead')).map((q) => inp.squadNames[q.idx]));
+        for (const m of resenha(inp)) {
+          if (m.kind !== 'msg') continue;
+          expect(wiped.has(m.who), `${m.who} posted`).toBe(false);
+          if (m.key.startsWith('award.') && !m.key.endsWith('.r')) expect(wiped.has(String(m.p.name)), `${m.p.name} awarded`).toBe(false);
+        }
+      }
+    }
   });
 
   it('is the same thread for the same seed', () => {
@@ -120,5 +140,37 @@ describe('banter i18n', () => {
       expect(EN[k], `en ${k}`).toBeTypeOf('string');
       expect(ph(EN[k]), k).toBe(ph(PT[k]));
     }
+  });
+});
+
+describe('the voice: dark, heavy, gritty (the human\'s direction)', () => {
+  const swear = /\b(porra|caralho|puta que pariu)\b/i;
+  const joke = /(kkk|lol|lmao|🙏|😂)/i;
+
+  it('swears now and then, not in every line', () => {
+    const lines = Object.values(VOICE_PT);
+    const ratio = lines.filter((l) => swear.test(l)).length / lines.length;
+    expect(ratio).toBeGreaterThan(0.1);
+    expect(ratio).toBeLessThan(0.4);
+  });
+
+  it('never laughs at the dead: goodbyes, grief and the Memorial carry no jokes and no swearing beyond grief', () => {
+    for (const [k, v] of Object.entries(PT)) {
+      if (k.startsWith('memorial.') || k === 'resenha.left' || k === 'resenha.rip.1' || k === 'resenha.rip.3') {
+        expect(v, k).not.toMatch(swear);
+        expect(v, k).not.toMatch(joke);
+      }
+      if (k.startsWith('banter.grief.') || k.startsWith('resenha.rip.')) expect(v, k).not.toMatch(joke);
+    }
+  });
+
+  it('grief comes from someone still standing, and is deterministic', () => {
+    const v = voicesOf(battle(4), 'def');
+    const a = new Banter(7).grief(v);
+    const b = new Banter(7).grief(v);
+    expect(a).toEqual(b);
+    expect(a!.key).toMatch(new RegExp(`^banter\\.grief\\.[1-${GRIEF_LINES}]$`));
+    expect(v.map((x) => x.name)).toContain(a!.who);
+    expect(new Banter(1).grief([])).toBeNull();
   });
 });

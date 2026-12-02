@@ -1,9 +1,12 @@
 import { PT } from './pt';
 import { EN } from './en';
+import { VOICE_PT } from './voice.pt';
+import { VOICE_EN } from './voice.en';
 
 export type Lang = 'pt' | 'en';
 export type Dict = Record<string, string>;
-const DICTS: Record<Lang, Dict> = { pt: PT, en: EN };
+/** UI strings, with the bonde's voice (banter, the morro, the Resenha, vulgo stories) layered on top. */
+export const DICTS: Readonly<Record<Lang, Dict>> = { pt: { ...PT, ...VOICE_PT }, en: { ...EN, ...VOICE_EN } };
 
 const KEY = 'vulgo.lang';
 let lang: Lang = detect();

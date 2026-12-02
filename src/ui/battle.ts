@@ -54,6 +54,9 @@ export class BattleScreen {
   private lastSaid = 0;
   private lullGap = 10;
   private heardFirstShot = false;
+  /** After one of yours dies: no banter until then, and the first line after is grief, not a joke. */
+  private griefUntil = -1;
+  private griefPending = false;
   private unhook: () => void;
   private v = new THREE.Vector3();
   private w = new THREE.Vector3();
@@ -317,6 +320,10 @@ export class BattleScreen {
       case 'heroDead': {
         const s = b.soldiers[e.soldier];
         this.say(t(s.side === own ? 'radio.heroDead' : 'radio.heroDeadEnemy', { name: s.hero!.vulgo, g: s.hero!.gender }), s.side === own ? 'bad' : 'enemy');
+        if (s.side === own) {
+          this.griefUntil = this.now + 25;
+          this.griefPending = true;
+        }
         break;
       }
       case 'pinned': {
@@ -426,8 +433,9 @@ export class BattleScreen {
     audio.play(rojaoCue(dist, pan));
   }
 
-  /** A quiet stretch: someone on your side talks. */
+  /** A quiet stretch: someone on your side talks. Not while the bonde is taking in a death. */
   private lull(): void {
+    if (this.now < this.griefUntil) return;
     const voices: Voice[] = [];
     for (const q of this.b.squads) {
       if (q.side !== this.side || q.reserve || q.routing) continue;
@@ -435,7 +443,10 @@ export class BattleScreen {
       const hero = q.plan.heroes?.[0];
       voices.push({ squad: q.idx, name: this.names[q.idx], heroId: hero?.id ?? null, g: hero?.gender ?? 'm', kit: q.kit.id });
     }
-    this.chat(this.banter.lull(voices), 'chat');
+    if (this.griefPending) {
+      this.griefPending = false;
+      this.chat(this.banter.grief(voices), 'chat');
+    } else this.chat(this.banter.lull(voices), 'chat');
     this.lullGap = 9 + Math.random() * 7;
   }
 

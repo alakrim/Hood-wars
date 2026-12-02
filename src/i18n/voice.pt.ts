@@ -1,0 +1,121 @@
+/**
+ * The bonde's voice, in Carioca (the source; `voice.en.ts` follows it). Kept apart from `pt.ts` so a native
+ * reviewer can read the whole voice in one place.
+ *
+ * Direction (from the human, after Phase A): **no silly humour.** Dark, heavy, gritty gallows humour: the bonde
+ * laughing at themselves, their bodies, their mothers, the money, the state, the life. Profanity now and then
+ * (porra, caralho, puta que pariu), never in every line. Never at residents as targets, never at the dead, no kill
+ * counts. When one of yours has just died, nobody jokes (`banter.grief.*`).
+ *
+ * Gender: `[o|a]` with `g`. Keys are produced by `src/content/banter.ts` (`allBanterKeys()`).
+ */
+export const VOICE_PT: Record<string, string> = {
+  // ---- radio, in the lulls: each hero sounds like themselves
+  'banter.gato.1': 'Se eu cair dessa laje, não conta pra minha mãe. Ela me mata de novo.',
+  'banter.gato.2': 'Dezenove anos e já tenho mais cicatriz que meu pai. Orgulho, porra.',
+  'banter.gato.3': 'Quando isso acabar eu vou ser MC. Se isso acabar.',
+  'banter.gato.4': 'Minha mãe já separou a roupa do meu enterro. Disse que é pra não dar trabalho.',
+  'banter.gato.5': 'Viu o pulo? Caralho, ninguém nunca vê o pulo.',
+  'banter.gato.6': 'Prometi pra minha vó que hoje eu dormia cedo. Ainda dá. Depende.',
+  'banter.mira.1': '...',
+  'banter.mira.2': 'Shhh.',
+  'banter.mira.3': 'Minha filha perguntou o que eu faço. Falei "turno da noite". Ela acreditou.',
+  'banter.mira.4': 'Menos papo. Tenho filha pra buscar às sete.',
+  'banter.mira.5': 'Fala mais uma vez que eu erro de propósito.',
+  'banter.muralha.1': 'Trinta e um anos. Velho pra caralho pra essa vida.',
+  'banter.muralha.2': 'Essa placa já parou mais bala que o governo.',
+  'banter.muralha.3': 'Minhas costas são do morro. O resto é da minha mulher.',
+  'banter.muralha.4': 'Na frente fico eu. Sempre eu. Ninguém nunca pergunta por quê.',
+  'banter.muralha.5': 'O médico mandou evitar estresse. Rapaz...',
+  'banter.tubarao.1': 'Se eu morrer, posta a foto boa. A do cabelo feito.',
+  'banter.tubarao.2': 'Era pra eu tá no sub-20. A vida driblou primeiro.',
+  'banter.tubarao.3': 'Ele domina, ele gira, ele... caralho, abaixa!',
+  'banter.tubarao.4': 'Cuidado aí, porra. Esse corte custou trinta conto.',
+  'banter.tubarao.5': 'No meu velório quero pagode. Triste não, que eu não aguento.',
+  'banter.any.1': 'Porra, ninguém trouxe água?',
+  'banter.any.2': 'Celular com 3%. Se eu morrer, ninguém avisa minha mãe.',
+  'banter.any.3': 'Esse beco fede a mijo e a medo.',
+  'banter.any.4': 'O Caramelo parou de latir. Isso nunca é bom.',
+  'banter.any.5': 'Minha mãe acha que eu tô no culto. O pastor sabe que não.',
+  'banter.any.6': 'Fala baixo, caralho. A tia da laje anota tudo.',
+  'banter.any.7': 'Ninguém aqui vai ver os trinta. Relaxa.',
+  'banter.any.8': 'Amanhã pego o ônibus das cinco pra obra. Se tiver amanhã.',
+  'banter.any.9': 'Puta que pariu, que frio.',
+  'banter.any.10': 'Se a Operação subir agora eu peço demissão.',
+  // ---- right after one of yours dies: no jokes
+  'banter.grief.1': 'Porra...',
+  'banter.grief.2': 'Ninguém fala nada.',
+  'banter.grief.3': 'Foco. Depois a gente chora.',
+
+  // ---- the morro reacting (residents are people with their own night, never targets)
+  'morro.firstShot.1': 'Da janela: "De novo, porra? Tem criança dormindo aqui!"',
+  'morro.firstShot.2': 'Uma tia recolheu a roupa sem nem olhar pra fora. Já sabe o horário.',
+  'morro.firstShot.3': 'Os cachorros do morro começaram. Depois pararam. Até eles cansaram.',
+  'morro.firstShot.4': 'Lá embaixo o pagode baixou o volume. Só um pouco.',
+  'morro.rojao.1': 'Da laje: "Foi gol ou foi vocês?"',
+  'morro.rojao.2': 'Rojão de novo. Os cachorros nem latem mais.',
+  'morro.rojao.3': 'Alguém lá embaixo soltou outro rojão. Ninguém sabe de que lado é.',
+  'morro.overtime.1': 'Da janela: "Amanhã tem trabalho, caralho!"',
+  'morro.overtime.2': 'O pagode da laje de cima nem parou. Já viu coisa pior.',
+  'morro.reforco.1': 'Reforço subindo. Um de chinelo, outro de ressaca.',
+  'morro.reforco.2': 'Reforço chegou. Trouxeram quentinha e nenhum colete.',
+
+  // ---- the Resenha: the bonde's group chat after the baque
+  'resenha.open.atk.win.1': 'TOMAMOS, CARALHO!',
+  'resenha.open.atk.win.2': 'Subimos. Amanhã eles sobem. É assim que é.',
+  'resenha.open.atk.win.3': 'Área nossa. Agora é segurar, que o difícil começa agora.',
+  'resenha.open.atk.loss.1': 'Voltamos. Quase todo mundo.',
+  'resenha.open.atk.loss.2': 'Perdemos. Pelo menos perdemos vivos. A maioria.',
+  'resenha.open.atk.loss.3': 'Alguém sabe se a UPA tá atendendo?',
+  'resenha.open.def.win.1': 'SEGUROU, PORRA!',
+  'resenha.open.def.win.2': 'Acordei e ainda tinha área. E ainda tinha eu.',
+  'resenha.open.def.win.3': 'Segurou. Ninguém dormiu direito, mas segurou.',
+  'resenha.open.def.loss.1': 'Acordei sem área. Sorte que acordei.',
+  'resenha.open.def.loss.2': 'Perdemos a área. Hoje ninguém liga pro patrão.',
+  'resenha.open.def.loss.3': 'Tomaram. Amanhã a gente vê de quem é o morro.',
+  'resenha.left': '{name} saiu do grupo.',
+  'resenha.rip.1': 'Descansa, {name}.',
+  'resenha.rip.2': 'Porra, {name}...',
+  'resenha.rip.3': 'Alguém avisa a mãe d[o|a] {name}?',
+  'resenha.captured': 'Ninguém sabe d[o|a] {name}. Celular desligado.',
+  'resenha.wounded.1': 'Tô inteir[o|a]. Quase.',
+  'resenha.wounded.2': 'Tão me costurando. Cobraram até a linha.',
+  'resenha.wounded.3': 'Doeu pra caralho. A fila da UPA doeu mais.',
+  'resenha.mom.1': 'Se tu morrer eu te mato.',
+  'resenha.mom.2': 'Vi o rojão. Atende essa porra desse telefone.',
+  'resenha.mom.3': 'Deixei teu prato no forno. Volta pra comer.',
+  'resenha.mom.4': 'Tô na igreja orando por vocês. De novo.',
+  'resenha.mom.5': 'Teu irmão perguntou de tu. Fala com ele, nem que seja mentira.',
+
+  // ---- joke awards (from the battle's tallies; never kills) and the replies
+  'award.chinelo': '🏅 Pé de Chinelo: {name} correu {m} m. Se corresse assim na escola, tava formad[o|a].',
+  'award.chinelo.r': 'Correr é tática, porra.',
+  'award.placa': '🏅 Placa de Ouro: {name} segurou {n} na placa. A placa tá melhor que as costas del[e|a].',
+  'award.placa.r': 'Minhas costas já eram, irmão. Faz tempo.',
+  'award.reza': '🏅 Mãe Rezou: {n} passaram raspando n[o|a] {name}. Deus tava de plantão.',
+  'award.reza.r': 'Plantão é da minha mãe. Ela não dorme.',
+  'award.bala': '🏅 Patrocinad[o|a]: {name} gastou {n} balas. Cada uma é um quilo de feijão, caralho.',
+  'award.bala.r': 'Feijão não segura laje.',
+  'award.lagartixa': '🏅 Lagartixa: {name} subiu laje {n} vezes. Vai morrer de queda antes de morrer de tiro.',
+  'award.lagartixa.r': 'Pelo menos morro de atleta.',
+  'award.abraco': '🏅 Abraçou o Chão: {name} passou {s}s colad[o|a] no chão. Treinando pro caixão.',
+  'award.abraco.r': 'Chão não atira, porra.',
+  'award.apressado': '🏅 Apressad[o|a]: {name} atirou primeiro. Ninguém tinha mandado.',
+  'award.apressado.r': 'Quem espera mandarem morre esperando.',
+  'award.pao': '🏅 Foi Comprar Pão: {name} vazou no meio do baque.',
+  'award.pao.r': 'Covarde vivo paga boleto. Herói morto, não.',
+  'award.anjo': '🏅 Anjo da Guarda: {name} puxou {who} do fogo.',
+  'award.anjo.r': 'Te devo a vida, {name}. Pago em cerveja, que é o que eu tenho.',
+
+  // ---- how a vulgo was earned (the names themselves stay in pt.ts / en.ts)
+  'vulgo.seteVidas.why': 'Caiu baleado e levantou. Já gastou umas três.',
+  'vulgo.chinelo.why': 'Correu tanto do baque que deixou o chinelo pra trás. Ninguém voltou pra buscar.',
+  'vulgo.porta.why': 'Ficou atrás da placa e segurou tudo. Uma porta. Empenada, mas uma porta.',
+  'vulgo.benzido.why': 'Passou bala de tudo que é lado e nenhuma pegou. Ainda.',
+  'vulgo.enfermeiro.why': 'Voltou no fogo pra puxar os outros. Ninguém pediu. Ninguém esquece.',
+  'vulgo.lagartixa.why': 'Subiu em tudo que era laje e escada. Chão é pros outros.',
+  'vulgo.tapete.why': 'Passou o baque inteiro deitad[o|a] no chão. Viv[o|a], pelo menos.',
+  'vulgo.pipoca.why': 'Estourou bala pra todo lado. Pagou caro, acertou pouco.',
+  'vulgo.maratona.why': 'Rodou o morro inteiro, de baixo a cima. Duas vezes.',
+  'vulgo.apressado.why': 'Atirou antes de todo mundo. Antes até de mandarem.',
+};
