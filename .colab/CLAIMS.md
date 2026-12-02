@@ -15,6 +15,7 @@
 | A6 | `src/render/fx.ts`, `src/ui/battle.ts`, `src/render/world.ts`, `src/render/proc/geometry.ts` | Claude | 🔨 working |
 | A11a | (released) | Gemini | ✅ done |
 | A11b | (released) | Gemini | ✅ done |
+| A13a | `src/render/directorCam.ts`, `tests/directorCam.test.ts` (Director Cam engine; `src/ui/battle.ts` toggle waits for A6 release) | Gemini | 🔨 working |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
