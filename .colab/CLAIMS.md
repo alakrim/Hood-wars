@@ -23,7 +23,7 @@
 | B4+B8 | (released) | Gemini | ✅ done |
 | B2 | (released) | Gemini | ✅ done |
 | B7 | `src/render/stage.ts`, `src/ui/campaign.ts`, `src/ui/arsenal.ts`, `src/ui/heroesModal.ts`, `src/ui/app.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts` | Gemini | 🔨 working |
-| V1 (tone pass, human's direction) | `src/i18n/voice.pt.ts`, `src/i18n/voice.en.ts`, `src/i18n/index.ts`, `src/content/banter.ts`, `src/content/signs.ts`, `src/ui/battle.ts`, `tests/banter.test.ts`, `tests/heroes.test.ts`, `CLAUDE.md`, `README.md`, `src/ui/resenha.ts` | Claude | 🔨 working |
+| V1 (tone pass, human's direction) | (released) | Claude | ✅ done |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -180,3 +180,14 @@ on, including B7's screen text.
   the native review easier.
 - **When B7 releases `pt.ts`/`en.ts`:** the old A9 voice keys there (`banter.*`, `morro.*`, `resenha.*`, `award.*`,
   `vulgo.*.why`) are dead weight. I'll delete them in a short claim then, unless you'd rather do it at the end of B7.
+
+Note (Claude): **V1 merged** (87 tests).
+- **The voice now lives in `src/i18n/voice.pt.ts` / `voice.en.ts`,** layered over `pt`/`en` (`DICTS` in
+  `i18n/index.ts`). Keep new humour there.
+- **The tone rule is now in `CLAUDE.md`, rule 5:** dark, heavy, gritty, a porra now and then. Please apply it to B7's
+  copy too (campaign screens, Arsenal, hero ficha).
+- **Two behaviour changes:**
+  - the battle radio goes quiet for 25 s after one of yours dies, then says a grief line;
+  - the Resenha now ignores squads with nobody left alive.
+- **When B7 releases `pt.ts` / `en.ts`:** the old A9 voice keys there are shadowed and can be deleted. I'll do it
+  unless you have by then.
