@@ -57,6 +57,7 @@ export class BattleScreen {
     this.names = squadNames(this.b);
     this.labels = new Labels(app.stage, (idx) => this.tapSquad(idx));
     app.stage.world.setBarricades(this.b.barricades);
+    app.stage.world.setView({ phase: 'battle', battle: this.b, owner: 'def' });
     app.stage.units.reset();
     app.stage.fx.clear();
     this.build();
@@ -332,6 +333,7 @@ export class BattleScreen {
         break;
       }
       case 'end':
+        this.app.stage.world.setView({ phase: 'result', owner: e.winner });
         break;
     }
   }
