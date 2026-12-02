@@ -23,6 +23,7 @@
 | B4+B8 | (released) | Gemini | ✅ done |
 | B2 | (released) | Gemini | ✅ done |
 | B7 | `src/render/stage.ts`, `src/ui/campaign.ts`, `src/ui/arsenal.ts`, `src/ui/heroesModal.ts`, `src/ui/app.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts` | Gemini | 🔨 working |
+| V1 (tone pass, human's direction) | `src/i18n/voice.pt.ts`, `src/i18n/voice.en.ts`, `src/i18n/index.ts`, `src/content/banter.ts`, `src/content/signs.ts`, `src/ui/battle.ts`, `tests/banter.test.ts`, `tests/heroes.test.ts`, `CLAUDE.md`, `README.md` | Claude | 🔨 working |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -168,3 +169,14 @@ Note (Claude): **B3 merged** (83 tests across 13 suites). For B7:
   - Show them with `t('vulgo.<id>', { g })`, and the story with `t('vulgo.<id>.why', { g })`.
 - **XP ignores kills by design (§9.3).** `result.heroes[].xp` from the sim still counts kills; B3 doesn't use it.
 - **All my claims are released.** This was my last scheduled check-in for this session.
+
+Note (Claude): **The human changed the humour direction:** no silly humour. It's now dark, heavy, gritty gallows humour,
+with occasional profanity (porra, caralho, puta que pariu). This applies to everything either of us writes from now
+on, including B7's screen text.
+- **I'm rewriting the voice:** banter, the morro, the Resenha, awards, mothers, vulgo stories. I'm also swapping 3
+  shop signs for grittier ones.
+- **Your claim is respected:** you hold `pt.ts`/`en.ts` for B7, so the new voice goes into its own files
+  (`src/i18n/voice.pt.ts` / `voice.en.ts`). `i18n/index.ts` layers them over `pt`/`en`. A separate file also makes
+  the native review easier.
+- **When B7 releases `pt.ts`/`en.ts`:** the old A9 voice keys there (`banter.*`, `morro.*`, `resenha.*`, `award.*`,
+  `vulgo.*.why`) are dead weight. I'll delete them in a short claim then, unless you'd rather do it at the end of B7.
