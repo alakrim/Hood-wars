@@ -112,10 +112,11 @@ export function availableHeroes(roster: HeroRoster, faction: FactionId, turn: nu
     .sort((a, b) => (a.def.id < b.def.id ? -1 : 1));
 }
 
-/** The HeroDef to put in a battle this turn: level from XP, and a shot hand still costs 2 Mira while it heals. */
+/** The HeroDef to put in a battle this turn: level from XP, earned perks, and a shot hand still costs 2 Mira while it heals. */
 export function heroForBattle(r: HeroRecord, turn: number): HeroDef {
   const def = clone(r.def);
   def.level = levelOf(r.xp);
+  if (r.perks.length > 0) def.perks = [...r.perks];
   if (r.wounds?.includes('maoBaleada') && r.woundedUntilTurn > turn - 3) def.stats.mira = Math.max(1, def.stats.mira - 2);
   return def;
 }

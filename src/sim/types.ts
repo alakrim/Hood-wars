@@ -107,6 +107,8 @@ export interface HeroDef {
   home: string;
   stats: HeroStats;
   traits: string[];
+  /** Earned B3 campaign perks (`src/sim/heroes.ts` PERKS ids). Empty/omitted in default skirmishes. */
+  perks?: string[];
   momento?: MomentoId;
   level: number;
 }
