@@ -2,9 +2,9 @@ import { Rng } from './rng';
 import { cloneGrid, computeLos, dist3, placeBarricade, type Edge, type Grid } from './grid';
 import { findPath, pickSlots } from './path';
 import {
-  DIR_VEC, otherSide,
+  DIR_VEC, otherSide, TOD_RULES,
   type CallId, type Dir8, type HeroDef, type HeroStats, type KitDef, type KitId, type LiveCommand,
-  type MomentoId, type Plan, type Posture, type ScheduledCall, type Side, type SquadPlan, type Trigger,
+  type MomentoId, type Plan, type Posture, type ScheduledCall, type Side, type SquadPlan, type TimeOfDay, type Trigger,
 } from './types';
 
 export const TICK_HZ = 30;
@@ -154,6 +154,8 @@ export interface BattleOptions {
   atk: Plan;
   def: Plan;
   seed: number;
+  /** Time of day: shifts spotting range, night accuracy and sound precision. Defaults to `'noite'`. */
+  tod?: TimeOfDay;
   /** Which sides are driven by a person live. The others run their plan's schedule. */
   live?: Partial<Record<Side, boolean>>;
   /** Deployment preview: skip the barricade LOS re-bake (cheap intel while placing). */
@@ -167,6 +169,7 @@ const FRONT_OFFSET: ReadonlyArray<readonly [number, number]> = [
 export class Battle {
   readonly g: Grid;
   readonly rng: Rng;
+  readonly tod: TimeOfDay;
   tick = 0;
   soldiers: Soldier[] = [];
   squads: Squad[] = [];
@@ -197,6 +200,7 @@ export class Battle {
   constructor(opts: BattleOptions) {
     this.g = cloneGrid(opts.grid);
     this.rng = new Rng(opts.seed);
+    this.tod = opts.tod ?? 'noite';
     this.live = { atk: !!opts.live?.atk, def: !!opts.live?.def };
     this.schedule = {
       atk: (opts.atk.schedule ?? []).map((s) => ({ ...s })),
@@ -501,10 +505,11 @@ export class Battle {
     return s.kit.vision * (1 + (s.stats.malicia - 5) * 0.05);
   }
 
-  /** Recomputes what each side sees. Cones for most, 360° for olheiros; light and muzzle flash matter. */
+  /** Recomputes what each side sees. Cones for most, 360° for olheiros; light, time of day and muzzle flash matter. */
   updateSpotting(): void {
     const N = this.g.nodes.length;
     const los = this.g.los;
+    const rules = TOD_RULES[this.tod];
     for (const side of ['atk', 'def'] as const) {
       const sp = this.spotted[side];
       const viewers = this.soldiers.filter((s) => s.side === side && s.status === 'active');
@@ -517,12 +522,12 @@ export class Battle {
             const flash = this.tick - e.lastFired < 30;
             const lit = this.g.lit[e.node] === 1;
             for (const v of viewers) {
-              const light = lit ? 1.4 : v.kit.omni ? 0.9 : 0.75;
+              const light = lit ? rules.litMult : v.kit.omni ? rules.darkOmniMult : rules.darkMult;
               const l = los[v.node * N + e.node];
               if (l === 0) continue;
               const d = dist3(this.g, v.node, e.node);
               let range = this.visionOf(v) * light;
-              if (flash) range = Math.max(range, v.kit.vision * 1.5);
+              if (flash) range = Math.max(range, v.kit.vision * rules.flashMult);
               if (d > range) continue;
               if (!v.kit.omni && d > 2) {
                 const a = this.g.nodes[v.node];
@@ -978,6 +983,7 @@ export class Battle {
       }
       const ambush = q.ambushUntil > t;
 
+      const rules = TOD_RULES[this.tod];
       let p = s.kit.acc * (1 + (s.stats.mira - 5) * 0.06);
       p *= 1 - 0.35 * (d / range);
       if (l === 1) p *= 0.55;
@@ -985,7 +991,7 @@ export class Battle {
       if (s.to >= 0) p *= s.kit.movingAcc;
       if (d <= 1.5) p *= s.kit.pointBlankAcc;
       if (dl >= 1) p *= 1 + 0.06 * Math.min(dl, 2);
-      if (!this.g.lit[e.node]) p *= 0.85;
+      if (!this.g.lit[e.node]) p *= rules.darkAcc;
       if (eq.buff && eq.buff.type === 'pulaLaje' && eq.buff.until > t) p *= 0.7;
       if (ambush) p *= 1.4;
       p = Math.max(0.02, Math.min(0.95, p));
@@ -1041,9 +1047,10 @@ export class Battle {
 
       const enemy = otherSide(s.side);
       if (!this.spotted[enemy][s.id]) {
+        const j = rules.soundJitter;
         this.emit({
           t: 'sound', tick: t, forSide: enemy,
-          x: sNode.cx + this.rng.range(-1.2, 1.2), y: sNode.cy + this.rng.range(-1.2, 1.2), level: sNode.level,
+          x: sNode.cx + this.rng.range(-j, j), y: sNode.cy + this.rng.range(-j, j), level: sNode.level,
         });
       }
     }
