@@ -245,3 +245,21 @@ button:disabled { opacity: 0.35; cursor: default; }
 .resenha .typing { min-height: 22px; padding: 3px 12px 6px; font-size: 11.5px; color: #7fc4a4; font-style: italic; background: #0b100e; }
 @keyframes pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .result .resenha-btn { margin-right: auto; }
+
+/* ---- B3: the Memorial. Plain, documentary: no colour but the candle-warm line under each name. */
+.memorial { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(3,4,8,0.82); }
+.memorial .card { background: var(--panel-solid); border: 1px solid var(--line); border-radius: 6px; width: min(640px, 94vw); max-height: 92vh; overflow-y: auto; padding: 12px 18px 16px; }
+.memorial .head { display: flex; align-items: center; justify-content: space-between; }
+.memorial h2 { font-family: var(--display); font-weight: 800; letter-spacing: 0.04em; margin: 0; font-size: 30px; color: #d8d2c6; }
+.memorial .sub { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+.memorial .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.memorial .empty { color: var(--muted); font-style: italic; padding: 20px 0; text-align: center; }
+.memorial-card { border: 1px solid var(--line); border-bottom: 2px solid #6b5a3d; border-radius: 4px; padding: 9px 11px; background: rgba(255,255,255,0.02); font-size: 13px; line-height: 1.35; }
+.memorial-card .top { display: flex; justify-content: space-between; align-items: baseline; }
+.memorial-card b { font-family: var(--display); font-size: 22px; letter-spacing: 0.03em; }
+.memorial-card .status { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.memorial-card .name { color: #c9c3b8; }
+.memorial-card .who { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+.memorial-card .epitaph { font-style: italic; color: #d8d2c6; margin: 4px 0; }
+.memorial-card .facts { color: var(--muted); font-size: 11.5px; }
+.memorial-card.dead b { color: #e6e0d4; }
