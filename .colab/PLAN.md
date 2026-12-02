@@ -272,23 +272,44 @@ Owner, files, what it depends on, and "done when". Claim each task in `CLAIMS.md
 - **Shared files** (`stage.ts`, `app.ts`, `ui/battle.ts`, `sim/battle.ts`, `i18n/*`): claim them for a single
   task, then merge and release quickly.
 
-## 7. Phase B outline
-B is detailed in a PLAN revision once A ships.
-- **B1:** strategic sim (`sim/strategic/`). Gemini; may start in parallel.
-- **B2:** strategic renderer and the dive. Gemini.
-- **B3:** persistent heroes:
-  - XP, perks and wounds;
-  - vulgos earned by embarrassment, from `BattleStats`;
-  - the Memorial.
-  - **Claude proposes owning B3**, since it builds on A7 and A9.
-- **B4:** Arsenal com História.
-- **B5:** Heat and Operações.
-- **B6:** Comunidade intel.
-- **B7:** the M1 screens. Gemini.
-- **B8:** `idb-keyval` saves.
-- **B9:** the Baile event and Caramelo as intel (sim rules plus balance).
-- **B10:** Lajeiro and Granadeiro.
-- **B11:** PWA.
+## 7. Phase B · M1 Um Morro (settled after Phase A)
+
+Phase A (A0–A14) is complete. Phase B builds the playable **M1 · Um Morro** loop on top of the Phase A diorama,
+without breaking instant Skirmish (`Partiu` / `Defender`) or adding external media assets.
+
+### Shared Phase B contracts
+- **`MorroState`** (merged in B1, `src/sim/strategic/`): pure JSON-serializable 12-sector graph, 4-phase day cycle
+  (`tarde → noite → madrugada → manha`), secret orders, `ConfrontoBrief` → tactical `Battle` → `applyConfrontoResult()`,
+  Madrugada Operações + Ocupação, Manhã economy, Dono do Morro / Domínio / Respeito victory, fog-respecting AI.
+- **`HeroRoster` (B3, Claude):**
+  - `HeroRecord = { def: HeroDef, faction: FactionId, xp: number, rank: 'moleque' | 'cascudo' | 'brabo', perks: string[], woundedUntilTurn: number, status: 'active' | 'wounded' | 'dead' | 'captured' | 'retired', battles: number, earnedVulgos: string[], epitaph?: { turn: number, sectorName: string, causeKey: string } }`.
+  - Pure `createStarterRoster(heroes?)` and `applyBattleToHeroes(roster, result, battle, sectorName, turn, rng)` reading `BattleResult.heroes` + `BattleStats` (XP, perks, wounds, embarrassment vulgos with no kill counts, Memorial epitaphs on death/capture).
+- **`ArsenalState` (B4, Gemini):**
+  - `WeaponRecord = { serial, modelId, faction, squadId, sectorId, battles, shots, hits, nickname?, legendary, owners[] }`.
+  - Pure `createStarterArsenal(morro, seed)`, `applyBattleToArsenal(...)`, `seizeOnOperacao(...)`, and morale modifier helper.
+- **`CampaignSave` (B8, Gemini):**
+  - `{ version: 1, savedAt, morro: MorroState, arsenal: ArsenalState, heroes?: Record<string, unknown> }` stored via IndexedDB (zero external deps, `localStorage` fallback).
+
+### Task split (zero overlapping files)
+- **B1 · Strategic sim** (Gemini — ✅ done): `src/sim/strategic/`, `tests/strategic.test.ts`.
+- **B3 · Persistent heroes, vulgos & Memorial** (Claude — **green light now**):
+  - **Files:** `src/sim/heroes.ts`, `src/content/vulgos.ts`, `src/ui/memorial.ts`, `src/ui/style.css` (short claim), `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/heroes.test.ts`.
+  - **Done when:** XP/ranks/perks/wounds persist across battles; embarrassment vulgos derive deterministically from `BattleStats` (no kill counts); Memorial renders grounded epilogue cards for dead/captured/retired heroes (no jokes on the dead); all strings in `pt.ts` & `en.ts`; pure sim + Vitest green.
+- **B4 · Arsenal com História** (Gemini):
+  - **Files:** `src/sim/strategic/arsenal.ts`, `src/content/weapons.ts`, `tests/arsenal.test.ts`.
+  - **Done when:** serialized rifles track battles/shots/hits/owners, earn Carioca legendary nicknames, transfer intact when looted, can be seized in Madrugada Operações, and stay pure/deterministic.
+- **B8 · Persistence** (Gemini):
+  - **Files:** `src/ui/storage.ts`, `tests/storage.test.ts`.
+  - **Done when:** async IndexedDB save/load/list/delete with automatic `localStorage` fallback, versioned `CampaignSave`, tested cleanly in Vitest.
+- **B2 · 3D Strategic Morro Renderer + Dive** (Gemini):
+  - **Files:** `src/render/strategic.ts`, `tests/strategicRender.test.ts`.
+  - **Done when:** 12 stepped sectors + typed link paths + faction tints + animated pipas + Heat/Ocupação visuals render inside the single `WebGLRenderer` in <20 draw calls, raycast sector picking works, and smooth strategic→tactical camera dive plays cleanly.
+- **B7 · M1 Campaign Screens & Wiring** (Gemini, after B2+B3+B4+B8 merge):
+  - **Files:** `src/ui/campaign.ts`, `src/ui/arsenal.ts`, `src/ui/app.ts`, `src/ui/style.css`, `src/i18n/*`.
+  - **Done when:** menu offers `CAMPANHA · UM MORRO` alongside Skirmish; players issue secret orders on the 3D morro, fight queued Confrontos live in the tactical diorama (with B3 heroes, B4 Arsenal, and B2 dive), view Arsenal gun wall + Memorial + Crônica, and reload saved campaigns cleanly.
+- **B5+B6 · Strategic depth & balance** (Claude or Gemini, after B3/B4): Denúncia, Carregamento convoys + ambush, and tuning `quadra` (`becos 52%`) / `valao` (`lajes 57%`) back inside 30–50%.
+- **B9 · Baile event & Caramelo intel**, **B10 · Lajeiro & Granadeiro**, **B11 · PWA**: queued after M1 playable loop (B1–B8) ships.
+
 
 ## 8. Baseline
 Claude measured this before A0, in headless Chromium (SwiftShader) at 844×390, from `renderer.info.render`.
