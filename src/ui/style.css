@@ -27,7 +27,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 #ui { position: absolute; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
 #ui .passthru { pointer-events: none; }
-#ui .passthru > :not(.labels):not(.topbar):not(.radio) { pointer-events: auto; }
+#ui .passthru > :not(.labels):not(.topbar):not(.radio):not(.camp-banner-host) { pointer-events: auto; }
 button { font-family: var(--display); color: var(--text); cursor: pointer; border: none; touch-action: manipulation; }
 button:disabled { opacity: 0.35; cursor: default; }
 
@@ -263,3 +263,94 @@ button:disabled { opacity: 0.35; cursor: default; }
 .memorial-card .epitaph { font-style: italic; color: #d8d2c6; margin: 4px 0; }
 .memorial-card .facts { color: var(--muted); font-size: 11.5px; }
 .memorial-card.dead b { color: #e6e0d4; }
+
+/* ---- B7: M1 Campaign (Um Morro), Arsenal gun wall, Hero Ficha, Crônica */
+.menu .big.camp { border-left-color: #7ee07a; }
+.camp-top { gap: 8px; flex-wrap: nowrap; z-index: 10; }
+.camp-res { font-family: var(--display); font-weight: 700; font-size: 15px; color: var(--text); letter-spacing: 0.03em; white-space: nowrap; }
+.camp-panel {
+  position: absolute; right: calc(10px + var(--safe-r)); top: calc(46px + var(--safe-t)); z-index: 6;
+  width: min(256px, 33vw); max-height: calc(100% - 108px - var(--safe-t) - var(--safe-b));
+  overflow-y: auto; background: rgba(9, 11, 17, 0.9); border: 1px solid var(--line); border-radius: 5px;
+  padding: 8px 9px; font-size: 12px;
+}
+.camp-panel h3 { margin: 0; font-family: var(--display); font-size: 19px; letter-spacing: 0.03em; }
+.camp-panel .desc { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+.camp-panel .lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin: 6px 0 3px; }
+.camp-meta { display: flex; flex-wrap: wrap; gap: 5px; font-size: 10.5px; color: #cbc6bc; margin-bottom: 4px; }
+.camp-meta span { background: rgba(255,255,255,0.05); padding: 2px 5px; border-radius: 3px; }
+.camp-sqlist { display: flex; flex-wrap: wrap; gap: 4px; }
+.camp-grid { display: flex; flex-direction: column; gap: 3px; }
+.camp-grid button {
+  background: #1b1f28; border: 1px solid var(--line); border-radius: 3px; padding: 5px 7px;
+  font-size: 12.5px; text-align: left; color: var(--text);
+}
+.camp-grid button.baque-btn { border-left: 3px solid var(--atk); color: #ffd4c4; }
+.camp-orders {
+  position: absolute; left: calc(12px + var(--safe-l)); bottom: calc(10px + var(--safe-b)); z-index: 7;
+  display: flex; flex-wrap: wrap; gap: 5px; max-width: 58vw;
+}
+.ord-chip {
+  background: var(--panel); border: 1px solid var(--def); color: var(--text); border-radius: 3px;
+  padding: 5px 9px; font-size: 13px; letter-spacing: 0.03em;
+}
+.ord-chip.baque { border-color: var(--atk); color: #ffd2c0; }
+.camp-actions { position: absolute; right: calc(12px + var(--safe-r)); bottom: calc(10px + var(--safe-b)); z-index: 8; }
+.camp-banner-host { position: absolute; inset: 0; pointer-events: none; z-index: 18; }
+.camp-banner-host > * { pointer-events: auto; }
+.camp-confronto {
+  position: absolute; left: 50%; bottom: calc(16px + var(--safe-b)); transform: translateX(-50%);
+  width: min(500px, 92vw); background: var(--panel-solid); border: 1px solid var(--atk);
+  border-radius: 6px; padding: 12px 14px; box-shadow: 0 12px 36px rgba(0,0,0,0.7);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.camp-confronto .cf-head b { display: block; font-family: var(--display); font-size: 22px; letter-spacing: 0.03em; color: var(--sodium); }
+.camp-confronto .cf-head span { font-size: 12.5px; color: var(--muted); }
+.camp-confronto .cf-acts { display: flex; gap: 8px; }
+.camp-confronto .cf-acts button { flex: 1; font-size: 17px; padding: 8px 12px; }
+.sec-badge {
+  position: absolute; transform: translate(-50%, -100%); pointer-events: auto;
+  background: rgba(9,11,17,0.86); border: 1px solid var(--line); border-left: 3px solid #807d75;
+  border-radius: 3px; padding: 1px 5px; font-family: var(--display); font-size: 11.5px;
+  font-weight: 700; letter-spacing: 0.02em; color: var(--text); white-space: nowrap;
+}
+.sec-badge.bonde { border-left-color: var(--atk); }
+.sec-badge.firma { border-left-color: var(--def); }
+.sec-badge.occ { border-left-color: var(--bad); color: #ffb3aa; }
+.sec-badge.sel { border-color: var(--sodium); color: var(--sodium); background: rgba(34,24,8,0.92); }
+.sec-badge.hot { box-shadow: 0 0 10px rgba(255,90,45,0.45); }
+
+.wide-card { width: min(680px, 94vw) !important; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.modal-head h2 { margin: 0; }
+.small-btn { font-size: 14px !important; padding: 6px 12px !important; }
+.gun-grid, .hero-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 9px; }
+.gun-card, .hero-card {
+  background: rgba(255,255,255,0.03); border: 1px solid var(--line); border-radius: 4px;
+  padding: 9px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px;
+}
+.gun-card.legend { border-color: var(--sodium); background: rgba(48,34,12,0.45); }
+.gun-card.seized { opacity: 0.72; border-style: dashed; }
+.gun-top, .hero-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.gun-top b, .hero-top b { font-family: var(--display); font-size: 19px; letter-spacing: 0.03em; }
+.serial { font-family: ui-monospace, monospace; font-size: 11px; color: var(--sodium); }
+.gun-sub, .hero-sub { color: var(--muted); font-size: 11.5px; }
+.gun-stats, .hero-stats { color: #d6d0c4; font-size: 11.5px; }
+.gun-hist { color: var(--muted); font-size: 11px; line-height: 1.3; }
+.arsenal-sel { margin-top: 4px; background: #181c24; color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 4px 6px; font-size: 12px; }
+.hero-st { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ok); }
+.hero-st.wounded { color: var(--warn); }
+.hero-st.dead, .hero-st.captured { color: var(--bad); }
+.hero-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.ptag { background: rgba(126,224,122,0.14); color: #9de89a; padding: 2px 6px; border-radius: 3px; font-size: 11px; }
+.wtag { background: rgba(255,90,74,0.16); color: #ff9c92; padding: 2px 6px; border-radius: 3px; font-size: 11px; }
+.vulgo-box { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: #d8d2c6; }
+.perk-offer { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--sodium); }
+.perk-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
+.perk-btn { background: rgba(40,28,10,0.85); border: 1px solid var(--sodium); border-radius: 4px; padding: 6px; text-align: left; }
+.perk-btn b { display: block; font-size: 13px; color: var(--sodium); }
+.perk-btn small { display: block; font-family: var(--body); font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+.chron-list { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
+.chron-row { display: flex; gap: 10px; font-size: 13px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.chron-when { font-family: var(--display); font-weight: 700; color: var(--sodium); white-space: nowrap; }
+

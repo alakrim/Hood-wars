@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { Battle } from '../sim/battle';
-import { buildGrid, type Grid } from '../sim/grid';
+import { Battle, type BattleResult } from '../sim/battle';
+import { buildGrid, type Grid, type MapDef } from '../sim/grid';
 import type { Plan, Side, TimeOfDay } from '../sim/types';
 import { isTimeOfDay, TIME_OF_DAY_ORDER } from '../sim/types';
+import type { ConfrontoBrief } from '../sim/strategic/index';
 import { KITS } from '../content/kits';
 import { getMap, MAP_ORDER, type MapId } from '../content/maps/index';
 import { aiAttackPlan, ATK_TEMPLATES, ATTACK_ROSTER, defensePlan, DEF_TEMPLATES } from '../content/plans';
@@ -14,6 +15,12 @@ import { h, vibrate } from './dom';
 import { DeployScreen, type DeploySquad } from './deploy';
 import { BattleScreen } from './battle';
 import { showResult } from './result';
+import {
+  CampaignScreen,
+  createNewCampaignBundle,
+  loadSavedCampaignBundle,
+  type CampaignBundle,
+} from './campaign';
 
 interface Settings {
   quality: Quality;
@@ -83,7 +90,11 @@ export class App {
     this.stage.applyPreset(presetFor(this.tod));
     this.stage.world.setView({ tod: this.tod });
     this.listenTaps(stageEl);
-    this.menu();
+    if (new URLSearchParams(location.search).get('mode') === 'campaign') {
+      void this.startCampaign(false);
+    } else {
+      this.menu();
+    }
   }
 
   /** Switch playable block without creating a second live WebGL context. */
@@ -93,14 +104,18 @@ export class App {
     this.mapId = next;
     try { localStorage.setItem('vulgo.map', next); } catch { /* ignore */ }
     this.clear();
+    this.rebuildStage(getMap(next), this.tod);
+    this.menu();
+  }
+
+  private rebuildStage(mapDef: MapDef, tod: TimeOfDay): void {
     this.stage.dispose();
     this.stageEl.innerHTML = '';
-    this.grid = buildGrid(getMap(next));
+    this.grid = buildGrid(mapDef);
     this.stage = new Stage(this.stageEl, this.grid, this.settings.quality);
     this.stage.fx.intensity = this.settings.flashes ? 0.35 : 1;
-    this.stage.applyPreset(presetFor(this.tod));
-    this.stage.world.setView({ tod: this.tod });
-    this.menu();
+    this.stage.applyPreset(presetFor(tod));
+    this.stage.world.setView({ tod });
   }
 
   /** Switch time of day immediately (lighting, sky, fog, lamps, windows, decor, next battle). */
@@ -131,6 +146,7 @@ export class App {
     this.current = null;
     this.onTap = null;
     this.ui.innerHTML = '';
+    this.stage.setStrategic(null);
     this.stage.setSlice(null);
     this.stage.clearFan();
     this.stage.fx.clear();
@@ -162,6 +178,11 @@ export class App {
 
   menu(): void {
     this.clear();
+    if (this.grid.def.id !== this.mapId) {
+      this.rebuildStage(getMap(this.mapId), this.tod);
+    } else {
+      this.stage.applyPreset(presetFor(this.tod));
+    }
     this.camera('menu');
     this.stage.world.setBarricades([]);
     this.stage.world.setView({ phase: 'deploy', tod: this.tod, battle: null, owner: 'def' });
@@ -195,6 +216,7 @@ export class App {
         todPick,
         todDesc),
       h('div', { class: 'actions' },
+        h('button', { class: 'big camp', onclick: () => { void this.startCampaign(false); } }, h('b', {}, t('menu.campaign')), h('span', {}, t('menu.campaign.sub'))),
         h('button', { class: 'big', onclick: () => this.attack() }, h('b', {}, t('menu.attack')), h('span', {}, t('menu.attack.sub'))),
         h('button', { class: 'big def', onclick: () => this.defend() }, h('b', {}, t('menu.defend')), h('span', {}, t('menu.defend.sub'))),
         h('button', { class: 'small', onclick: () => this.settingsModal() }, `⚙ ${t('menu.settings')}`)),
@@ -256,6 +278,79 @@ export class App {
         h('div', { class: 'note' }, t('set.reload')),
         h('div', { style: 'margin-top:12px;text-align:right' }, h('button', { class: 'btn', onclick: () => { modal.remove(); this.menu(); } }, t('set.close')))));
     this.ui.append(modal);
+  }
+
+  // ------------------------------------------------------------------ M1 campaign (Um Morro)
+
+  async startCampaign(forceNew = false): Promise<void> {
+    const saved = forceNew ? null : await loadSavedCampaignBundle();
+    const bundle = saved ?? createNewCampaignBundle(rand());
+    this.resumeCampaign(bundle);
+  }
+
+  resumeCampaign(bundle: CampaignBundle): void {
+    this.clear();
+    this.current = new CampaignScreen(this, bundle);
+  }
+
+  playCampaignBattle(
+    brief: ConfrontoBrief,
+    playerSide: Side,
+    buildAtkPlan: (grid: Grid) => Plan,
+    buildDefPlan: (grid: Grid) => Plan,
+    onComplete: (result: BattleResult, battle: Battle) => void,
+  ): void {
+    this.clear();
+    this.rebuildStage(brief.mapDef, brief.tod);
+    const atkPlan = buildAtkPlan(this.grid);
+    const defPlan = buildDefPlan(this.grid);
+    const launchFight = (atk: Plan, def: Plan, refacing = 0) => {
+      const battle = new Battle({
+        grid: this.grid,
+        kits: KITS,
+        atk,
+        def,
+        seed: brief.seed,
+        tod: brief.tod,
+        live: { [playerSide]: true },
+      });
+      this.ui.innerHTML = '';
+      this.current = new BattleScreen(this, {
+        battle,
+        side: playerSide,
+        live: true,
+        replay: false,
+        refacing,
+        onEnd: (r, b) => {
+          this.current = null;
+          showResult(this, r, b, playerSide, brief.defTemplate, () => onComplete(r, b));
+        },
+      });
+    };
+
+    if (playerSide === 'atk') {
+      this.camera('atk');
+      const squads: DeploySquad[] = atkPlan.squads.map((s) => ({
+        id: s.id,
+        kit: s.kit,
+        heroes: s.heroes ?? [],
+        anchor: -1,
+        facing: 0,
+        posture: s.posture,
+        trigger: s.trigger ? { ...s.trigger } : undefined,
+        reserve: false,
+      }));
+      this.current = new DeployScreen(this, {
+        side: 'atk',
+        squads,
+        enemy: defPlan,
+        timer: 90,
+        onDone: (plan) => launchFight(plan, defPlan, 0),
+      });
+    } else {
+      this.camera('def');
+      launchFight(atkPlan, defPlan, 15);
+    }
   }
 
   // ------------------------------------------------------------------ attack: you plan, you fight live

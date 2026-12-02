@@ -1,0 +1,108 @@
+import {
+  choosePerk,
+  levelOf,
+  memorialOf,
+  XP_PER_LEVEL,
+  type HeroRecord,
+  type HeroRoster,
+} from '../sim/heroes';
+import type { FactionId } from '../sim/strategic/index';
+import { t } from '../i18n';
+import { h } from './dom';
+import { showMemorial } from './memorial';
+
+/**
+ * B7 · Hero Ficha modal integrating Claude's B3 HeroRoster:
+ * - Shows rank, XP, 5 stats, wounds, earned embarrassment vulgos (with stories),
+ *   pending 1-of-2 level-up perk choices (`choosePerk`), and a direct link to the Memorial.
+ */
+export function showHeroesModal(
+  host: HTMLElement,
+  getRoster: () => HeroRoster,
+  setRoster: (next: HeroRoster) => void,
+  faction: FactionId,
+  turn: number,
+): void {
+  const modal = h('div', { class: 'modal', onclick: (e: Event) => { if (e.target === modal) modal.remove(); } });
+
+  const renderCard = (r: HeroRecord) => {
+    const g = r.def.gender;
+    const lvl = levelOf(r.xp);
+    const xpInLvl = r.xp % XP_PER_LEVEL;
+    const statusKey =
+      r.status === 'active'
+        ? 'heroes.status.active'
+        : r.status === 'wounded'
+          ? 'heroes.status.wounded'
+          : `memorial.status.${r.status}`;
+    const woundLeft = Math.max(0, r.woundedUntilTurn - turn);
+    const statusText =
+      r.status === 'wounded' ? t(statusKey, { n: woundLeft, g }) : t(statusKey, { g });
+
+    const offer = r.perkOffers?.[0];
+    const offerEl = offer
+      ? h('div', { class: 'perk-offer' },
+          h('div', { class: 'lbl' }, t('heroes.pickPerk')),
+          h('div', { class: 'perk-row' },
+            ...offer.map((pid) =>
+              h('button', {
+                class: 'perk-btn',
+                onclick: () => {
+                  setRoster(choosePerk(getRoster(), r.def.id, pid));
+                  render();
+                },
+              }, h('b', {}, t(`perk.${pid}`, { g })), h('small', {}, t(`perk.${pid}.d`, { g }))),
+            ),
+          ))
+      : null;
+
+    const vulgoEls = r.earnedVulgos.map((vid) =>
+      h('div', { class: 'vulgo-line' },
+        h('b', {}, `“${t(`vulgo.${vid}`, { g })}”`),
+        ` — ${t(`vulgo.${vid}.why`, { g })}`),
+    );
+
+    const wounds = r.wounds ?? [];
+
+    return h('div', { class: `hero-card ${r.status}` },
+      h('div', { class: 'hero-top' },
+        h('b', {}, r.def.vulgo),
+        h('span', { class: `hero-st ${r.status}` }, statusText)),
+      h('div', { class: 'hero-sub' }, `${r.def.name} · ${t(`rank.${r.rank}`, { g })} · Lv.${lvl} (${xpInLvl}/${XP_PER_LEVEL} XP)`),
+      h('div', { class: 'hero-stats' },
+        `MIR ${r.def.stats.mira} · SF ${r.def.stats.sangueFrio} · DIS ${r.def.stats.disposicao} · AGI ${r.def.stats.agilidade} · MAL ${r.def.stats.malicia}`),
+      r.perks.length
+        ? h('div', { class: 'hero-tags' }, ...r.perks.map((p) => h('span', { class: 'ptag' }, t(`perk.${p}`, { g }))))
+        : null,
+      wounds.length
+        ? h('div', { class: 'hero-tags' }, ...wounds.map((w) => h('span', { class: 'wtag' }, t(`wound.${w}`))))
+        : null,
+      vulgoEls.length ? h('div', { class: 'vulgo-box' }, ...vulgoEls) : null,
+      offerEl);
+  };
+
+  const render = () => {
+    modal.innerHTML = '';
+    const roster = getRoster();
+    const mine = Object.values(roster)
+      .filter((r) => r.faction === faction)
+      .sort((a, b) => Number(a.status !== 'active') - Number(b.status !== 'active') || b.xp - a.xp);
+    const memorialCount = memorialOf(roster).length;
+
+    modal.append(
+      h('div', { class: 'card wide-card' },
+        h('div', { class: 'modal-head' },
+          h('h2', {}, t('heroes.title')),
+          h('div', { style: 'display:flex;gap:8px;align-items:center' },
+            h('button', {
+              class: 'btn ghost small-btn',
+              onclick: () => showMemorial(host, getRoster()),
+            }, `${t('memorial.title')} (${memorialCount})`),
+            h('button', { class: 'iconbtn', onclick: () => modal.remove(), 'aria-label': t('set.close') }, '✕'))),
+        h('div', { class: 'hero-grid' }, ...mine.map(renderCard))),
+    );
+  };
+
+  render();
+  host.append(modal);
+}

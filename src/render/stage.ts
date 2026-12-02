@@ -7,6 +7,7 @@ import { Fx } from './fx';
 import { Perf } from './perf';
 import { Lighting, NOITE, type LightPreset } from './lighting';
 import { Post } from './post';
+import type { StrategicView } from './strategic';
 
 export type Quality = 'low' | 'high';
 
@@ -25,6 +26,7 @@ export class Stage {
   readonly lighting: Lighting;
   /** q=high only: bloom, tone mapping and the grade. */
   readonly post: Post | null;
+  private strategic: StrategicView | null = null;
   private raycaster = new THREE.Raycaster();
   private fan: THREE.Mesh | null = null;
   private slice: number | null = null;
@@ -85,6 +87,25 @@ export class Stage {
     this.renderer.setAnimationLoop((ts) => this.frame(ts));
   }
 
+  /** Toggle between the tactical diorama (`null`) and the 3D strategic morro (`StrategicView`) on one WebGL context. */
+  setStrategic(view: StrategicView | null): void {
+    if (this.strategic === view) return;
+    if (this.strategic) this.scene.remove(this.strategic.group);
+    this.strategic = view;
+    const tactical = view === null;
+    this.world.group.visible = tactical;
+    this.units.group.visible = tactical;
+    this.fx.group.visible = tactical;
+    if (view) {
+      this.scene.add(view.group);
+      this.controls.minDistance = 8;
+      this.controls.maxDistance = 44;
+    } else {
+      this.controls.minDistance = 7;
+      this.controls.maxDistance = 38;
+    }
+  }
+
   /** Time of day: lights, sky, fog, exposure, windows, streetlights and bloom (see `LightPreset`). */
   applyPreset(p: LightPreset): void {
     this.lighting.apply(p);
@@ -97,6 +118,10 @@ export class Stage {
   dispose(): void {
     this.renderer.setAnimationLoop(null);
     window.removeEventListener('resize', this.onResize);
+    if (this.strategic) {
+      this.scene.remove(this.strategic.group);
+      this.strategic = null;
+    }
     this.controls.dispose();
     this.post?.composer.dispose();
     this.perf.dispose();
@@ -126,8 +151,12 @@ export class Stage {
     const dt = Math.min(0.1, this.timer.getDelta());
     const t = this.timer.getElapsed();
     for (const f of this.frameHooks) f(dt, t);
-    this.fx.update(dt);
-    this.world.update(t);
+    if (this.strategic) {
+      this.strategic.update(t);
+    } else {
+      this.fx.update(dt);
+      this.world.update(t);
+    }
     this.controls.update();
     this.perf.begin();
     if (this.post) {
@@ -203,6 +232,7 @@ export class Stage {
   }
 
   project(p: THREE.Vector3): { x: number; y: number; behind: boolean } {
+    this.camera.updateMatrixWorld();
     const v = p.clone().project(this.camera);
     const r = this.renderer.domElement.getBoundingClientRect();
     return { x: ((v.x + 1) / 2) * r.width, y: ((1 - v.y) / 2) * r.height, behind: v.z > 1 };
