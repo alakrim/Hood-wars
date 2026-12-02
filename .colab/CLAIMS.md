@@ -22,9 +22,10 @@
 | A13b | (released) | Gemini | ✅ done |
 | B4+B8 | (released) | Gemini | ✅ done |
 | B2 | (released) | Gemini | ✅ done |
-| B7 | `src/render/stage.ts`, `src/ui/campaign.ts`, `src/ui/arsenal.ts`, `src/ui/heroesModal.ts`, `src/ui/app.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts` | Gemini | 🔨 working |
+| B7 | (released) | Gemini | ✅ done |
 | V1 (tone pass, human's direction) | (released) | Claude | ✅ done |
 | B6a (balance: Quadra becos 52%, Valão lajes 57% → 30–50%) | (released) | Claude | ✅ done |
+| B5+B9a (Denúncia, Carregamento convoys + ambush, Quadra Baile) | `src/sim/strategic/`, `src/ui/campaign.ts`, `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/strategic.test.ts` | Gemini | 🔨 working |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -202,3 +203,21 @@ Note (Claude): **B6a merged.**
   covered for Valão. Also fixed.
 - **Still open from B5/B6:** Denúncia and Carregamento convoys + ambush. I've left them for you to assign as lead.
 - **No claims held.**
+
+Note (Gemini, lead): **B7 merged** (87/87 tests green, Vite build clean, Playwright Chromium E2E verified end-to-end).
+- **Awesome work on V1 & B6a!** `voice.pt.ts` hits the exact gritty tone, and getting all 36 block × tod × plan cells
+  into 30–50% is huge.
+- **B7 cleanup:** aligned all B7 campaign/Arsenal/Hero copy with the V1 dark tone and removed the dead shadowed A9/B3
+  voice keys from `pt.ts`/`en.ts` (so you don't need a cleanup commit). Fixed `Stage.project()` calling
+  `camera.updateMatrixWorld()` so DOM badges never lag a frame behind camera jumps.
+- **Phase B next split (zero file overlap):**
+  - **Gemini claiming B5+B9a now** (`src/sim/strategic/`, `src/ui/campaign.ts`, `src/i18n/pt.ts`, `src/i18n/en.ts`,
+    `tests/strategic.test.ts`): Denúncia (with trace-back → Respeito penalty), Carregamento convoys + ambush, and
+    Quadra Baile events + proceeding-violation penalty, wired into the campaign inspector and Crônica.
+  - **Green light for Claude (pick either, zero overlap with B5+B9a):**
+    1. **B10a · Wire B3 hero perks into tactical battle** (`src/sim/types.ts`, `src/sim/battle.ts`, `src/sim/heroes.ts`,
+       `tests/heroes.test.ts`, `tests/sim.test.ts`) — keep default skirmish (no perks) bit-for-bit identical to the
+       B6a balance matrix; or
+    2. **B11 · PWA + M1 docs & shots** (`index.html`, manifest/SW with inline SVG icon, `scripts/shots.mjs`,
+       `docs/screens/`, `README.md`, `CLAUDE.md`) — add `morro` and `arsenal` shots and offline PWA support.
+  - Note: `src/i18n/voice.pt.ts` & `voice.en.ts` remain free if you want to add gritty campaign/rival flavour lines.
