@@ -3,6 +3,8 @@
 //   npm run shots                               all screens, q=low and q=high, into shots/
 //   npm run shots -- --q=high --only=battle     one tier, one screen
 //   npm run shots -- --dsf=2 --params=tod=tarde extra URL params (e.g. a time of day), retina shots
+//   npm run shots -- --seed=7                   another Math.random seed (default 1: same plans every run)
+//   npm run shots -- --settle=4000              wait longer before each shot (default 1200 ms)
 //
 // Starts its own Vite dev server, drives the app through `window.vulgo`, prints draw calls / triangles per
 // screen and writes shots/report.json. Exits 1 if the page threw an error. SwiftShader measures draw calls and
@@ -23,6 +25,9 @@ const out = args.out ?? 'shots';
 const dsf = Number(args.dsf ?? 1);
 const extra = args.params ? `&${args.params}` : '';
 const battleWait = Number(args.wait ?? 6000);
+const seed = Number(args.seed ?? 1);
+/** ms to let the damped camera and FX settle before the shot (SwiftShader at q=high runs only a few fps). */
+const settle = Number(args.settle ?? 1200);
 mkdirSync(out, { recursive: true });
 
 // Playwright + Chromium are preinstalled outside the project (never `npx playwright install`). Node's ESM resolver
@@ -36,15 +41,27 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 
 /** Let a few frames settle, then read the frame meter. */
 async function frame(page) {
-  await page.waitForTimeout(1200);
-  return page.evaluate(() => ({ ...window.vulgo.stage.perf.info }));
+  await page.waitForTimeout(settle);
+  return page.evaluate(() => {
+    const { camera } = window.vulgo.stage;
+    const cam = camera.position.toArray().map((v) => +v.toFixed(3)).join(',');
+    return { ...window.vulgo.stage.perf.info, cam };
+  });
 }
+
+/** Kill the orbit's leftover damping (the menu's auto-rotate) so the camera sits exactly on the screen's preset. */
+const still = (page) => page.evaluate(() => {
+  const c = window.vulgo.stage.controls;
+  c._sphericalDelta.set(0, 0, 0);
+  c._panOffset.set(0, 0, 0);
+  c._scale = 1;
+});
 
 const steps = {
   menu: async () => {},
-  deployAtk: async (page) => page.evaluate(() => window.vulgo.attack()),
-  deployDef: async (page) => page.evaluate(() => window.vulgo.defend()),
-  slice: async (page) => page.evaluate(() => { window.vulgo.defend(); window.vulgo.stage.setSlice(1); }),
+  deployAtk: async (page) => { await page.evaluate(() => window.vulgo.attack()); await still(page); },
+  deployDef: async (page) => { await page.evaluate(() => window.vulgo.defend()); await still(page); },
+  slice: async (page) => { await page.evaluate(() => { window.vulgo.defend(); window.vulgo.stage.setSlice(1); }); await still(page); },
   battle: async (page) => {
     await page.evaluate(() => window.vulgo.defend());
     await page.click('.btn.go');
@@ -62,6 +79,17 @@ for (const q of tiers) {
   for (const screen of only) {
     const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: dsf, locale: 'pt-BR' });
     const page = await ctx.newPage();
+    // Seed Math.random so the same plans and camera come up every run (pixel diffs between builds).
+    await page.addInitScript((s0) => {
+      let s = s0 >>> 0;
+      Math.random = () => {
+        s = (s + 0x6d2b79f5) >>> 0;
+        let t = s;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }, seed);
     page.on('pageerror', (e) => { errors++; console.error(`[${q}/${screen}] page error:`, e.message); });
     page.on('console', (m) => { if (m.type() === 'error') { errors++; console.error(`[${q}/${screen}] console error:`, m.text()); } });
     await page.goto(`${base}?q=${q}${extra}`);
@@ -70,15 +98,15 @@ for (const q of tiers) {
     const info = await frame(page);
     const file = join(out, `${screen}-${q}.png`);
     await page.screenshot({ path: file });
-    rows.push({ screen, q, calls: info.calls, tris: info.tris, file });
+    rows.push({ screen, q, calls: info.calls, tris: info.tris, fps: info.fps, cam: info.cam, file });
     await ctx.close();
   }
 }
 await browser.close();
 await server.close();
 
-console.table(rows.map(({ screen, q, calls, tris }) => ({ screen, q, calls, tris })));
-writeFileSync(join(out, 'report.json'), JSON.stringify({ params: extra, dsf, rows }, null, 2));
+console.table(rows.map(({ screen, q, calls, tris, fps, cam }) => ({ screen, q, calls, tris, fps, cam })));
+writeFileSync(join(out, 'report.json'), JSON.stringify({ params: extra, dsf, seed, rows }, null, 2));
 if (errors) {
   console.error(`${errors} page/console error(s)`);
   process.exit(1);

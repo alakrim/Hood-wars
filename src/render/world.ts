@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { K, type Grid } from '../sim/grid';
 import { PAL, pick, visRng } from './palette';
+import { Builder } from './proc/geometry';
+import { GLOW_TEX } from './proc/textures';
+import { makeMaterials, type Materials } from './materials';
+import { buildDecor, type Decor, type DecorView } from './decor';
+
+export { GLOW_TEX };
 
 /** Bottom of every column (well below the lowest terrace). */
 const FOUND = -2.5;
@@ -20,69 +26,18 @@ export class Coords {
   }
 }
 
-/** Emits flat-shaded boxes into one buffer, with a cheap vertical grime gradient on the sides. */
-class Builder {
-  pos: number[] = [];
-  nor: number[] = [];
-  col: number[] = [];
-
-  private quad(p: number[][], n: number[], c: THREE.Color[]): void {
-    const [a, b, d] = [p[0], p[1], p[2]];
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-    const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
-    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
-    const order = cx * n[0] + cy * n[1] + cz * n[2] >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
-    for (const i of order) {
-      this.pos.push(p[i][0], p[i][1], p[i][2]);
-      this.nor.push(n[0], n[1], n[2]);
-      this.col.push(c[i].r, c[i].g, c[i].b);
-    }
-  }
-
-  box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, top: THREE.Color, side: THREE.Color, grime = 0.55): void {
-    const lo = side.clone().multiplyScalar(grime);
-    const hi = side;
-    this.quad([[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]], [0, 1, 0], [top, top, top, top]);
-    this.quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], [lo, lo, hi, hi]);
-    this.quad([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], [1, 0, 0], [lo, lo, hi, hi]);
-    this.quad([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], [0, 0, -1], [lo, lo, hi, hi]);
-    this.quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], [lo, lo, hi, hi]);
-  }
-
-  geometry(): THREE.BufferGeometry {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    geo.computeBoundingSphere();
-    return geo;
-  }
-}
-
-function radialTexture(inner: string, outer: string, size = 128): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  g.addColorStop(0, inner);
-  g.addColorStop(1, outer);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-export const GLOW_TEX = () => radialTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
-
 export interface World {
   group: THREE.Group;
   coords: Coords;
   tiles: THREE.InstancedMesh;
   clip: THREE.Plane;
   maxLevel: number;
+  materials: Materials;
+  decor: Decor;
   setBarricades(cells: number[]): void;
   lampLights: THREE.PointLight[];
+  /** What decor reacts to (phase, time of day, the battle, who holds the block). */
+  setView(view: Partial<DecorView>): void;
   update(t: number): void;
 }
 
@@ -91,6 +46,7 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   const rnd = visRng(7);
   const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
   const clipping = [clip];
+  const mats = makeMaterials(clipping);
   const group = new THREE.Group();
   const b = new Builder();
   const W = g.w;
@@ -223,16 +179,14 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
     }
   }
 
-  const worldMat = new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clipping, side: THREE.DoubleSide });
-  const worldMesh = new THREE.Mesh(b.geometry(), worldMat);
+  const worldMesh = new THREE.Mesh(b.geometry(), mats.world);
   worldMesh.receiveShadow = true;
   group.add(worldMesh);
 
   // ---- windows
   {
     const geo = new THREE.PlaneGeometry(0.2, 0.28);
-    const mat = new THREE.MeshBasicMaterial({ clippingPlanes: clipping, toneMapped: false });
-    const mesh = new THREE.InstancedMesh(geo, mat, windows.length);
+    const mesh = new THREE.InstancedMesh(geo, mats.windows, windows.length);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const s = new THREE.Vector3(1, 1, 1);
@@ -249,10 +203,10 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   if (tanks.length) {
     const geo = new THREE.CylinderGeometry(0.34, 0.3, 0.92, 14);
     geo.translate(0, 0.46, 0);
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: PAL.tank, clippingPlanes: clipping }), tanks.length);
+    const mesh = new THREE.InstancedMesh(geo, mats.tank, tanks.length);
     tanks.forEach((p, i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)));
     group.add(mesh);
-    const lid = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.36, 0.36, 0.06, 14), new THREE.MeshLambertMaterial({ color: '#1f4f7c', clippingPlanes: clipping }), tanks.length);
+    const lid = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.36, 0.36, 0.06, 14), mats.tankLid, tanks.length);
     tanks.forEach((p, i) => lid.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y + 0.95, p.z)));
     group.add(lid);
   }
@@ -280,7 +234,7 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
         }
       }
     }
-    group.add(new THREE.Mesh(lb.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clipping })));
+    group.add(new THREE.Mesh(lb.geometry(), mats.prop));
   }
 
   // ---- streetlights: pole, sodium head, glow, light pool (+ a few real lights)
@@ -318,38 +272,13 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
         lampLights.push(pl);
       }
     }
-    group.add(new THREE.Mesh(lb.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: clipping })));
+    group.add(new THREE.Mesh(lb.geometry(), mats.prop));
   }
 
-  // ---- gato wiring and rebar
-  {
-    const pts: number[] = [];
-    const sagLine = (a: THREE.Vector3, c: THREE.Vector3, sag: number) => {
-      const n = 7;
-      for (let i = 0; i < n; i++) {
-        const t0 = i / n, t1 = (i + 1) / n;
-        const p0 = a.clone().lerp(c, t0); p0.y -= sag * 4 * t0 * (1 - t0);
-        const p1 = a.clone().lerp(c, t1); p1.y -= sag * 4 * t1 * (1 - t1);
-        pts.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
-      }
-    };
-    for (const h of lampHeads) {
-      const near = roofCorners.filter((r) => r.distanceTo(h) < 4 && r.distanceTo(h) > 1).slice(0, 3);
-      for (const r of near) sagLine(h.clone().add(new THREE.Vector3(0.2, 0.08, 0)), r, 0.35 + rnd() * 0.3);
-    }
-    for (let i = 0; i < 22 && roofCorners.length > 2; i++) {
-      const a = pick(roofCorners, rnd);
-      const c = pick(roofCorners, rnd);
-      const d = a.distanceTo(c);
-      if (d > 1.5 && d < 4.5) sagLine(a.clone().setY(a.y + 0.5), c.clone().setY(c.y + 0.5), 0.3 + rnd() * 0.4);
-    }
-    const wg = new THREE.BufferGeometry();
-    wg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    group.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: PAL.wire, clippingPlanes: clipping })));
-    const rg = new THREE.BufferGeometry();
-    rg.setAttribute('position', new THREE.Float32BufferAttribute(rebar, 3));
-    group.add(new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: PAL.rebar, clippingPlanes: clipping })));
-  }
+  // ---- decor (Gemini's from A1 on): gato wiring and rebar today; signs, laundry, pixação, Caramelo next
+  const decor = buildDecor({ grid: g, coords, quality, rnd, roofCorners, lampHeads, rebar, materials: mats });
+  group.add(decor.group);
+  const view: DecorView = { phase: 'deploy', tod: 'noite', battle: null, owner: 'def' };
 
   // ---- the asfalto's streetlights and the city below
   {
@@ -367,7 +296,7 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
       pool.position.set(px, 0.01, pz);
       group.add(pool);
     }
-    group.add(new THREE.Mesh(lb.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true })));
+    group.add(new THREE.Mesh(lb.geometry(), mats.propFree));
 
     const n = 2600;
     const pos = new Float32Array(n * 3);
@@ -419,7 +348,7 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
     if (!cells.length) return;
     const tire = new THREE.TorusGeometry(0.17, 0.08, 6, 12);
     tire.rotateX(Math.PI / 2);
-    const mesh = new THREE.InstancedMesh(tire, new THREE.MeshLambertMaterial({ color: '#141414', clippingPlanes: clipping }), cells.length * 5);
+    const mesh = new THREE.InstancedMesh(tire, mats.tire, cells.length * 5);
     let k = 0;
     for (const c of cells) {
       const x = c % W;
@@ -447,7 +376,9 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
       const flick = 0.85 + 0.15 * Math.sin(t * 13 + i * 3) + 0.1 * Math.sin(t * 29 + i);
       f.scale.set(0.8 * flick, 1.15 * flick, 1);
     });
+    decor.update(t, view);
   };
+  const setView = (v: Partial<DecorView>) => Object.assign(view, v);
 
-  return { group, coords, tiles, clip, maxLevel, setBarricades, lampLights, update };
+  return { group, coords, tiles, clip, maxLevel, materials: mats, decor, setBarricades, lampLights, setView, update };
 }
