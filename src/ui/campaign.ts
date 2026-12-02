@@ -16,6 +16,7 @@ import {
 import {
   applyBattleToArsenal,
   createStarterArsenal,
+  issueWeapon,
   type ArsenalState,
 } from '../sim/strategic/arsenal';
 import {
@@ -27,6 +28,7 @@ import {
   comunidadeTier,
   COSTS,
   createCampaign,
+  denunciaTraceChance,
   linkOtherEnd,
   linksOfSector,
   MORRO_LADEIRA_TORTA,
@@ -36,6 +38,7 @@ import {
   squadsInSector,
   submitOrders,
   validateOrder,
+  visibleConvoys,
   type Confronto,
   type ConfrontoBrief,
   type FactionId,
@@ -186,9 +189,14 @@ export class CampaignScreen {
 
   private projectBadges(): void {
     const intel = computeIntel(this.morro, PLAYER_FACTION);
+    const visConvoySectors = new Set(visibleConvoys(this.morro, PLAYER_FACTION).map((c) => c.sectorId));
     const targeted = new Set<string>();
     for (const o of this.draftOrders) {
       if (o.type === 'baque' || o.type === 'move') targeted.add(o.to);
+      else if (o.type === 'ambush') {
+        const c = (this.morro.convoys ?? []).find((x) => x.id === o.convoyId);
+        if (c) targeted.add(c.sectorId);
+      }
     }
     for (const def of MORRO_LADEIRA_TORTA.sectors) {
       const el = this.badgeById.get(def.id);
@@ -206,6 +214,7 @@ export class CampaignScreen {
       const st = this.morro.sectors[def.id];
       const info = intel[def.id];
       const occ = st.occupiedUntilTurn >= this.morro.turn;
+      const baileOn = (st.baileUntilTurn ?? 0) >= this.morro.turn;
       const cls = ['sec-badge', occ ? 'occ' : st.owner ?? 'neutral'];
       if (def.id === this.selectedId) cls.push('sel');
       if (st.heat >= 60 && !occ) cls.push('hot');
@@ -217,12 +226,42 @@ export class CampaignScreen {
           : info.squadCountMin !== null
             ? `${info.squadCountMin}–${info.squadCountMax}`
             : '?';
-      const icon = occ ? '⛔' : targeted.has(def.id) ? '⚔' : st.heat >= 60 ? '🔥' : '';
+      const icon = occ
+        ? '⛔'
+        : targeted.has(def.id)
+          ? '⚔'
+          : visConvoySectors.has(def.id)
+            ? '🚐'
+            : baileOn
+              ? '🎵'
+              : st.heat >= 60
+                ? '🔥'
+                : '';
       el.textContent = `${icon ? `${icon} ` : ''}${def.name} · ${countStr}`;
     }
   }
 
+  /** Mint rifles from delivered or ambushed Carregamento convoys directly onto the Arsenal gun wall. */
+  private drainConvoyLoot(): void {
+    const grants = this.morro.pendingConvoyLoot;
+    if (!grants || grants.length === 0) return;
+    for (const g of grants) {
+      for (let i = 0; i < g.rifles; i++) {
+        issueWeapon(this.bundle.arsenal, {
+          modelId: i % 2 === 0 ? 'fz762' : 'carabina556',
+          faction: g.faction,
+          sectorId: g.sectorId,
+          sectorName: g.sectorName,
+          turn: g.turn,
+          how: g.how,
+        });
+      }
+    }
+    this.morro.pendingConvoyLoot = [];
+  }
+
   private syncAll(): void {
+    this.drainConvoyLoot();
     this.app.stage.applyPreset(presetFor(this.morro.tod));
     this.view.sync(this.morro, {
       viewer: PLAYER_FACTION,
@@ -300,13 +339,20 @@ export class CampaignScreen {
         : t('camp.neutral');
 
     const sqList = isOwn ? squadsInSector(this.morro, def.id, PLAYER_FACTION) : [];
+    const baileOn = (st.baileUntilTurn ?? 0) >= this.morro.turn;
+    const convoysHere = visibleConvoys(this.morro, PLAYER_FACTION).filter((c) => c.sectorId === def.id);
+    const meta = h('div', { class: 'camp-meta' },
+      h('span', {}, `${t('camp.heat')}: ${intel.heatVisible ? st.heat : '?'}`),
+      h('span', {}, `${t('camp.com')}: ${isOwn ? t(`camp.com.${comunidadeTier(st.comunidade)}`) : t(`camp.intel.${intel.intelLevel}`)}`),
+      h('span', {}, `${t('camp.pux')}: ${st.puxadinho}/2`));
+    if (baileOn) meta.append(h('span', { style: 'color:#f2a33a' }, `🎵 ${t('camp.baileActive')}`));
+    for (const c of convoysHere) {
+      meta.append(h('span', { style: 'color:#7ee07a' }, `🚐 ${t('camp.convoyHere', { dest: sectorDefById(MORRO_LADEIRA_TORTA, c.destinationId).name })}`));
+    }
     const header = h('div', {},
       h('h3', {}, def.name),
       h('div', { class: 'desc' }, `${ownerText} · ${t(`camp.kind.${def.kind}`)}`),
-      h('div', { class: 'camp-meta' },
-        h('span', {}, `${t('camp.heat')}: ${intel.heatVisible ? st.heat : '?'}`),
-        h('span', {}, `${t('camp.com')}: ${isOwn ? t(`camp.com.${comunidadeTier(st.comunidade)}`) : t(`camp.intel.${intel.intelLevel}`)}`),
-        h('span', {}, `${t('camp.pux')}: ${st.puxadinho}/2`)));
+      meta);
 
     this.inspector.append(header);
 
@@ -321,6 +367,13 @@ export class CampaignScreen {
 
       // Economy / sector actions
       const econ = h('div', { class: 'camp-grid' });
+      if (def.kind === 'quadra') {
+        const baileOrder: StrategicOrder = { type: 'baile', faction: PLAYER_FACTION, sectorId: def.id };
+        econ.append(h('button', {
+          disabled: !validateOrder(this.morro, baileOrder, this.draftOrders).ok,
+          onclick: () => this.addOrder(baileOrder),
+        }, `🎵 ${t('camp.act.baile')} (R$${COSTS.baile})`));
+      }
       const mutOrder: StrategicOrder = { type: 'mutirao', faction: PLAYER_FACTION, sectorId: def.id };
       econ.append(h('button', {
         disabled: !validateOrder(this.morro, mutOrder, this.draftOrders).ok,
@@ -398,10 +451,15 @@ export class CampaignScreen {
         this.inspector.append(h('div', { class: 'lbl' }, t('camp.operacaoLbl')), posWrap);
       }
     } else if (!occ) {
-      // Hostile or neutral sector -> show Baque launch options from adjacent owned sectors!
+      // Hostile or neutral sector -> show Baque / Convoy Ambush / Denúncia options!
       const approaches = linksOfSector(MORRO_LADEIRA_TORTA, def.id)
         .map((l) => ({ link: l, from: linkOtherEnd(l, def.id)! }))
         .filter(({ from }) => this.morro.sectors[from]?.owner === PLAYER_FACTION);
+      const rivalConvoy = convoysHere.find((c) => c.faction !== PLAYER_FACTION);
+
+      if (baileOn) {
+        this.inspector.append(h('div', { class: 'note', style: 'color:#ff9c92' }, `⚠ ${t('camp.baileWarn')}`));
+      }
 
       if (approaches.length === 0) {
         this.inspector.append(h('div', { class: 'note' }, t('camp.noRoute')));
@@ -412,6 +470,22 @@ export class CampaignScreen {
             (sq) => link.kind !== 'laje' || sq.kit === 'cria' || sq.kit === 'olheiro',
           );
           const send = avail.slice(0, link.cap).map((s) => s.id);
+          const fromName = sectorDefById(MORRO_LADEIRA_TORTA, from).name;
+          if (rivalConvoy) {
+            const ao: StrategicOrder = {
+              type: 'ambush',
+              faction: PLAYER_FACTION,
+              from,
+              convoyId: rivalConvoy.id,
+              linkId: link.id,
+              squadIds: send,
+            };
+            list.append(h('button', {
+              class: 'baque-btn',
+              disabled: !(send.length > 0 && validateOrder(this.morro, ao, this.draftOrders).ok),
+              onclick: () => this.addOrder(ao),
+            }, `🚐 ${t('camp.ambushFrom', { from: fromName, n: send.length })}`));
+          }
           const bo: StrategicOrder = {
             type: 'baque',
             faction: PLAYER_FACTION,
@@ -426,9 +500,21 @@ export class CampaignScreen {
             class: 'baque-btn',
             disabled: !ok,
             onclick: () => this.addOrder(bo),
-          }, `⚔ ${t('camp.baqueFrom', { from: sectorDefById(MORRO_LADEIRA_TORTA, from).name, n: send.length })} (${t(`camp.link.${link.kind}`)}${uphillTag})`));
+          }, `⚔ ${t('camp.baqueFrom', { from: fromName, n: send.length })} (${t(`camp.link.${link.kind}`)}${uphillTag})`));
         }
         this.inspector.append(h('div', { class: 'lbl' }, t('camp.baqueLbl')), list);
+      }
+
+      // Denúncia on visible rival sector (§5.8)
+      if (st.owner !== null && st.owner !== PLAYER_FACTION && intel.squadCountMin !== null) {
+        const denOrder: StrategicOrder = { type: 'denuncia', faction: PLAYER_FACTION, sectorId: def.id };
+        const tracePct = Math.round(denunciaTraceChance(this.morro, PLAYER_FACTION) * 100);
+        const denBox = h('div', { class: 'camp-grid' },
+          h('button', {
+            disabled: !validateOrder(this.morro, denOrder, this.draftOrders).ok,
+            onclick: () => this.addOrder(denOrder),
+          }, `📞 ${t('camp.act.denuncia', { cost: COSTS.denuncia, pct: tracePct })}`));
+        this.inspector.append(h('div', { class: 'lbl' }, t('camp.covertLbl')), denBox);
       }
     }
   }
@@ -440,22 +526,28 @@ export class CampaignScreen {
       const label =
         o.type === 'baque'
           ? `⚔ ${sectorDefById(MORRO_LADEIRA_TORTA, o.to).name} (${o.squadIds.length})`
-          : o.type === 'move'
-            ? `→ ${sectorDefById(MORRO_LADEIRA_TORTA, o.to).name}`
-            : o.type === 'recruit'
-              ? `+ ${t(`kit.${o.kit}`)}`
-              : o.type === 'mutirao'
-                ? t('camp.act.mutirao')
-                : o.type === 'arrego'
-                  ? t('camp.act.arrego')
-                  : o.type === 'puxadinho'
-                    ? t('camp.act.puxadinho')
-                    : o.type === 'operacaoPosture'
-                      ? `${t(`camp.posture.${o.posture}`)}`
-                      : o.type;
+          : o.type === 'ambush'
+            ? `🚐 ${t('camp.ord.ambush')} (${o.squadIds.length})`
+            : o.type === 'move'
+              ? `→ ${sectorDefById(MORRO_LADEIRA_TORTA, o.to).name}`
+              : o.type === 'recruit'
+                ? `+ ${t(`kit.${o.kit}`)}`
+                : o.type === 'mutirao'
+                  ? t('camp.act.mutirao')
+                  : o.type === 'arrego'
+                    ? t('camp.act.arrego')
+                    : o.type === 'puxadinho'
+                      ? t('camp.act.puxadinho')
+                      : o.type === 'baile'
+                        ? `🎵 ${t('camp.act.baile')}`
+                        : o.type === 'denuncia'
+                          ? `📞 ${t('camp.ord.denuncia')} · ${sectorDefById(MORRO_LADEIRA_TORTA, o.sectorId).name}`
+                          : o.type === 'operacaoPosture'
+                            ? `${t(`camp.posture.${o.posture}`)}`
+                            : o.type;
       this.orderBar.append(
         h('button', {
-          class: `ord-chip ${o.type === 'baque' ? 'baque' : ''}`,
+          class: `ord-chip ${o.type === 'baque' || o.type === 'ambush' || o.type === 'denuncia' ? 'baque' : ''}`,
           onclick: () => {
             this.draftOrders.splice(idx, 1);
             this.syncAll();
@@ -515,7 +607,7 @@ export class CampaignScreen {
       this.bannerHost.append(
         h('div', { class: 'camp-confronto' },
           h('div', { class: 'cf-head' },
-            h('b', {}, `⚔ ${t('camp.confronto.title')}: ${secName}`),
+            h('b', {}, next.convoyId ? `🚐 ${t('camp.confronto.ambushTitle')}: ${secName}` : `⚔ ${t('camp.confronto.title')}: ${secName}`),
             h('span', {}, `${t(`faction.${next.attacker}`)} → ${next.defender ? t(`faction.${next.defender}`) : t('camp.neutral')} · ${t(`camp.link.${next.linkKind}`)}${next.attackEdge === 'uphill' ? ` · ${t('camp.uphill')}` : ''}`)),
           h('div', { class: 'cf-acts' },
             h('button', {

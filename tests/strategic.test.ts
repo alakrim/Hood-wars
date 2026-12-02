@@ -4,7 +4,9 @@ import {
   applyConfrontoResult,
   buildConfrontoBrief,
   computeIntel,
+  COSTS,
   createCampaign,
+  denunciaTraceChance,
   deserializeMorroState,
   hashMorroState,
   MORRO_LADEIRA_TORTA,
@@ -15,6 +17,7 @@ import {
   submitOrders,
   validateMorroGraph,
   validateOrder,
+  visibleConvoys,
 } from '../src/sim/strategic/index';
 import { KITS } from '../src/content/kits';
 import { HEROES } from '../src/content/heroes';
@@ -267,5 +270,167 @@ describe('B1 strategic sim (Morro da Ladeira Torta)', () => {
     runTurns(reloaded, 3);
     expect(hashMorroState(reloaded)).toBe(hashMorroState(a));
     expect(a.chronicle.length).toBeGreaterThan(0);
+  });
+
+  it('B5 Denúncia spikes rival Heat, requires vision, and crashes Respeito when traced', () => {
+    const state = createCampaign({ seed: 42 });
+    // Blind rival sector cannot be targeted
+    const blind = validateOrder(state, { type: 'denuncia', faction: 'bonde', sectorId: 'boca-leste' });
+    expect(blind.ok).toBe(false);
+    expect(blind.reason).toBe('noVision');
+
+    // Give Bonde Topo vision -> boca-leste becomes visible
+    state.sectors['topo'].owner = 'bonde';
+    const highTrustTrace = denunciaTraceChance(state, 'bonde');
+    for (const id of Object.keys(state.sectors)) {
+      if (state.sectors[id].owner === 'bonde') state.sectors[id].comunidade = 15;
+    }
+    const lowTrustTrace = denunciaTraceChance(state, 'bonde');
+    expect(lowTrustTrace).toBeGreaterThan(highTrustTrace);
+
+    // Search deterministic seeds to verify both clean and traced outcomes exist
+    let sawClean = false;
+    let sawTraced = false;
+    for (let s = 1; s <= 40 && !(sawClean && sawTraced); s++) {
+      const sim = createCampaign({ seed: s });
+      sim.sectors['topo'].owner = 'bonde';
+      const heatBefore = sim.sectors['boca-leste'].heat;
+      const respBefore = sim.factions.bonde.respeito;
+      const comBefore = sim.sectors['boca-sul'].comunidade;
+      const cashBefore = sim.factions.bonde.cash;
+
+      submitOrders(sim, 'bonde', [{ type: 'denuncia', faction: 'bonde', sectorId: 'boca-leste' }]);
+      submitOrders(sim, 'firma', []);
+      resolveOrders(sim);
+
+      expect(sim.factions.bonde.cash).toBe(cashBefore - COSTS.denuncia);
+      expect(sim.sectors['boca-leste'].heat).toBeGreaterThanOrEqual(heatBefore + 20);
+      expect(sim.sectors['boca-sul'].comunidade).toBeLessThan(comBefore + 2);
+      if (sim.chronicle.some((e) => e.kind === 'denunciaTraced')) {
+        sawTraced = true;
+        expect(sim.factions.bonde.respeito).toBeLessThan(respBefore - 10);
+        expect(sim.factions.firma.vengeanceUntilTurn).toBeGreaterThan(1);
+      } else if (sim.chronicle.some((e) => e.kind === 'denuncia')) {
+        sawClean = true;
+        expect(sim.factions.bonde.respeito).toBe(respBefore);
+      }
+    }
+    expect(sawClean).toBe(true);
+    expect(sawTraced).toBe(true);
+  });
+
+  it('B5 Carregamento spawns every 3rd Manhã, delivers rifles to Boca Principal, and can be ambushed', () => {
+    // 1. Spawn on Day 3 Manhã and deliver along acessos to Boca Principal
+    const state = createCampaign({ seed: 19 });
+    // Advance quietly until Day 3 Manhã (7 turns: Day 1 tarde -> Day 3 manha)
+    for (let i = 0; i < 7; i++) {
+      submitOrders(state, 'bonde', []);
+      submitOrders(state, 'firma', []);
+      resolveOrders(state);
+    }
+    expect(state.day).toBe(3);
+    expect(state.tod).toBe('manha');
+    expect(state.convoys.length).toBe(2);
+    expect(state.convoys.some((c) => c.faction === 'bonde' && c.sectorId === 'entrada-sul')).toBe(true);
+    expect(state.chronicle.some((e) => e.kind === 'convoySpawn')).toBe(true);
+
+    // One quiet turn moves convoys from Entrada -> Boca Principal and delivers rifles + cash!
+    const cashBefore = state.factions.bonde.cash;
+    submitOrders(state, 'bonde', []);
+    submitOrders(state, 'firma', []);
+    resolveOrders(state);
+    expect(state.convoys.length).toBe(0);
+    expect(state.factions.bonde.cash).toBe(cashBefore + 55);
+    expect(state.pendingConvoyLoot.some((g) => g.faction === 'bonde' && g.how === 'convoy' && g.rifles === 2)).toBe(true);
+    expect(state.chronicle.some((e) => e.kind === 'convoyArrived')).toBe(true);
+
+    // 2. Rival convoy ambush (adjacent visible sector)
+    const amb = createCampaign({ seed: 23 });
+    amb.sectors['feira'].owner = 'bonde';
+    amb.squads.push({
+      id: 'bonde-ambush-1',
+      faction: 'bonde',
+      kit: 'cria',
+      sectorId: 'feira',
+      strength: 1,
+      heroes: [],
+      prontidao: false,
+      entocadoUntilTurn: 0,
+    });
+    // Place an unguarded Firma convoy at entrada-leste (linked to feira via l-ent-e-feira)
+    amb.squads = amb.squads.filter((s) => s.sectorId !== 'entrada-leste');
+    amb.convoys.push({
+      id: 'convoy-99',
+      faction: 'firma',
+      sectorId: 'entrada-leste',
+      destinationId: 'boca-leste',
+      route: ['entrada-leste', 'boca-leste'],
+      rifles: 2,
+      cash: 55,
+      spawnedTurn: amb.turn,
+    });
+    expect(visibleConvoys(amb, 'bonde').some((c) => c.id === 'convoy-99')).toBe(true);
+
+    const ambOrder = {
+      type: 'ambush' as const,
+      faction: 'bonde' as const,
+      from: 'feira',
+      convoyId: 'convoy-99',
+      linkId: 'l-ent-e-feira',
+      squadIds: ['bonde-ambush-1'],
+    };
+    expect(validateOrder(amb, ambOrder).ok).toBe(true);
+    submitOrders(amb, 'bonde', [ambOrder]);
+    submitOrders(amb, 'firma', []);
+    resolveOrders(amb);
+
+    expect(amb.convoys.length).toBe(0);
+    expect(amb.pendingConvoyLoot.some((g) => g.faction === 'bonde' && g.how === 'looted' && g.rifles === 2)).toBe(true);
+    expect(amb.chronicle.some((e) => e.kind === 'convoyAmbushed' && e.faction === 'bonde')).toBe(true);
+  });
+
+  it('B9a Quadra Baile grants buffs & truce, AI respects it, and raiding it breaks proceder across the morro', () => {
+    const state = createCampaign({ seed: 31 });
+    // Non-quadra sector cannot host a baile
+    expect(validateOrder(state, { type: 'baile', faction: 'bonde', sectorId: 'boca-sul' }).reason).toBe('notQuadra');
+    // Quadra during tarde is valid
+    expect(validateOrder(state, { type: 'baile', faction: 'bonde', sectorId: 'quadra' }).ok).toBe(true);
+
+    const cash0 = state.factions.bonde.cash;
+    const mp0 = state.factions.bonde.manpower;
+    const com0 = state.sectors['quadra'].comunidade;
+
+    submitOrders(state, 'bonde', [{ type: 'baile', faction: 'bonde', sectorId: 'quadra' }]);
+    submitOrders(state, 'firma', []);
+    resolveOrders(state);
+
+    expect(state.factions.bonde.cash).toBe(cash0 + 40);
+    expect(state.factions.bonde.manpower).toBe(mp0 + 2);
+    expect(state.sectors['quadra'].comunidade).toBeGreaterThan(com0 + 10);
+    expect(state.sectors['quadra'].baileUntilTurn).toBeGreaterThanOrEqual(state.turn);
+    expect(state.chronicle.some((e) => e.kind === 'baile')).toBe(true);
+
+    // Put Firma right next to Quadra (owning valao with 3 squads): AI should respect proceder and NOT raid Quadra!
+    state.sectors['valao'].owner = 'firma';
+    state.squads.push(
+      { id: 'f-v1', faction: 'firma', kit: 'contencao', sectorId: 'valao', strength: 1, heroes: [], prontidao: false, entocadoUntilTurn: 0 },
+      { id: 'f-v2', faction: 'firma', kit: 'cria', sectorId: 'valao', strength: 1, heroes: [], prontidao: false, entocadoUntilTurn: 0 },
+    );
+    const aiOrders = planAiOrders(state, 'firma');
+    expect(aiOrders.some((o) => o.type === 'baque' && o.to === 'quadra')).toBe(false);
+
+    // If Firma deliberately breaks proceder and attacks Quadra during the Baile:
+    const firmaRespBefore = state.factions.firma.respeito;
+    const firmaComBefore = state.sectors['boca-leste'].comunidade;
+    submitOrders(state, 'bonde', []);
+    submitOrders(state, 'firma', [
+      { type: 'baque', faction: 'firma', from: 'valao', to: 'quadra', linkId: 'l-quadra-valao', squadIds: ['f-v1', 'f-v2'] },
+    ]);
+    resolveOrders(state);
+
+    expect(state.factions.firma.respeito).toBeLessThanOrEqual(firmaRespBefore - 20);
+    expect(state.sectors['boca-leste'].comunidade).toBeLessThanOrEqual(firmaComBefore - 20);
+    expect(state.sectors['quadra'].baileUntilTurn).toBe(0);
+    expect(state.chronicle.some((e) => e.kind === 'baileBroken' && e.faction === 'firma')).toBe(true);
   });
 });

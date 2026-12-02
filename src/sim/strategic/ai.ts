@@ -76,6 +76,40 @@ export function planAiOrders(
     tryPush({ type: 'mutirao', faction, sectorId: distrusted[0] });
   }
 
+  // 2b. Throw a Baile on an owned Quadra during tarde/noite for cash, trust, manpower & a protected turn
+  if (state.tod === 'tarde' || state.tod === 'noite') {
+    const quadraId = ownedIds.find((id) => {
+      const def = sectorDefById(graph, id);
+      const st = state.sectors[id];
+      return def.kind === 'quadra' && st.baileUntilTurn < state.turn && st.heat < 48;
+    });
+    if (quadraId && state.factions[faction].cash >= COSTS.baile) {
+      tryPush({ type: 'baile', faction, sectorId: quadraId });
+    }
+  }
+
+  // 2c. Opportunistic Denúncia on a visible hot rival sector when flush with cash and trust
+  const avgOwnCom = ownedIds.length
+    ? ownedIds.reduce((a, id) => a + state.sectors[id].comunidade, 0) / ownedIds.length
+    : 40;
+  if (state.factions[faction].cash >= COSTS.denuncia + 70 && avgOwnCom >= 58) {
+    const snitchTarget = graph.sectors.find((d) => {
+      const st = state.sectors[d.id];
+      const info = intel[d.id];
+      return (
+        st.owner === rival &&
+        st.occupiedUntilTurn < state.turn &&
+        info?.squadCountMin !== null &&
+        info.heatVisible &&
+        st.heat >= 38 &&
+        st.heat <= 75
+      );
+    });
+    if (snitchTarget) {
+      tryPush({ type: 'denuncia', faction, sectorId: snitchTarget.id });
+    }
+  }
+
   // 3. Recruit squads on Boca / Quadra / Residencial if under 9 squads
   const mySquadCount = state.squads.filter((q) => q.faction === faction).length;
   if (mySquadCount < 9 && ownedIds.length > 0) {
@@ -95,16 +129,20 @@ export function planAiOrders(
     if (fort) tryPush({ type: 'puxadinho', faction, sectorId: fort });
   }
 
-  // 5. Evaluate candidate Baques (up to MAX_BAQUES_PER_TURN)
+  // 5. Evaluate candidate Baques & Convoy Ambushes (up to MAX_BAQUES_PER_TURN)
   interface Candidate {
     from: string;
     to: string;
     linkId: string;
     squadIds: string[];
+    convoyId?: string;
     score: number;
   }
   const candidates: Candidate[] = [];
   const usedSquads = new Set<string>();
+  const rivalConvoys = (state.convoys ?? []).filter(
+    (c) => c.faction === rival && intel[c.sectorId]?.squadCountMin !== null,
+  );
 
   for (const from of ownedIds) {
     const avail = availableSquadsInSector(state, from, faction);
@@ -125,6 +163,7 @@ export function planAiOrders(
       const info = intel[to];
       const estDef = info?.squadCountMax ?? 2;
       const toDef = sectorDefById(graph, to);
+      const convoyHere = rivalConvoys.find((c) => c.sectorId === to);
 
       let score = 0;
       if (toSt.owner === null) score += 40; // Neutral expansion is high-value & low-risk
@@ -133,18 +172,21 @@ export function planAiOrders(
       if (toDef.bocaPrincipal === rival) score += 30;
       if (toDef.kind === 'boca') score += 18;
       if (link.kind === 'trilha') score += 15; // Uphill raid advantage!
+      if (convoyHere) score += 45; // High-value Carregamento ambush!
+      if (toSt.baileUntilTurn >= state.turn) score -= 90; // Respect proceder — don't raid a Baile!
       if (state.tod === 'tarde' && toDef.kind === 'instituicao') score -= 25; // Avoid brutal daytime trust hit
       if (toSt.owner === rival) {
         score += (maxSend - estDef) * 18;
       }
       score += rng.range(0, 6);
 
-      if (toSt.owner === null || maxSend >= Math.max(1, estDef)) {
+      if (score > 0 && (toSt.owner === null || convoyHere || maxSend >= Math.max(1, estDef))) {
         candidates.push({
           from,
           to,
           linkId: link.id,
           squadIds: eligible.slice(0, maxSend).map((s) => s.id),
+          convoyId: convoyHere?.id,
           score,
         });
       }
@@ -159,7 +201,10 @@ export function planAiOrders(
     if (targeted.has(c.to)) continue;
     const freeIds = c.squadIds.filter((id) => !usedSquads.has(id));
     if (freeIds.length === 0) continue;
-    if (tryPush({ type: 'baque', faction, from: c.from, to: c.to, linkId: c.linkId, squadIds: freeIds })) {
+    const order: StrategicOrder = c.convoyId
+      ? { type: 'ambush', faction, from: c.from, convoyId: c.convoyId, linkId: c.linkId, squadIds: freeIds }
+      : { type: 'baque', faction, from: c.from, to: c.to, linkId: c.linkId, squadIds: freeIds };
+    if (tryPush(order)) {
       for (const id of freeIds) usedSquads.add(id);
       targeted.add(c.to);
       baques++;
