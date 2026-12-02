@@ -4,7 +4,14 @@
  */
 export const EN: Record<string, string> = {
   'menu.greeting': "What's up, cria!",
-  'menu.place': 'Morro da Ladeira Torta · Largo da Boca',
+  'menu.place': 'Morro da Ladeira Torta · {place}',
+  'menu.map': 'Block',
+  'map.uma-laje': 'Largo da Boca',
+  'map.uma-laje.d': 'Lit Escadão, two dark becos and high lajes.',
+  'map.quadra': 'Quadra do Baile',
+  'map.quadra.d': 'Open court ringed by lajes: crossing the middle is a kill box.',
+  'map.valao': 'Escadaria do Valão',
+  'map.valao.d': 'Sunken canal splits the hill. Three pinguela crossings under crossfire.',
   'menu.attack': 'PLAY',
   'menu.attack.sub': 'You go up. They hold.',
   'menu.defend': 'DEFEND',
@@ -128,6 +135,9 @@ export const EN: Record<string, string> = {
 
   'push.title': 'Ó o baque!',
   'push.body': "Heads up! They're coming up on the Boca.",
+  'push.body.uma-laje': "Heads up! They're coming up on the Boca.",
+  'push.body.quadra': "Heads up! They're closing in on the Quadra.",
+  'push.body.valao': "Heads up! They're crossing the Valão.",
   'push.enter': 'JOIN THE DEFENSE',
   'push.later': 'LET THE PLAN RUN',
   'push.time': 'Madrugada · 4:12 am',
