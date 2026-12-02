@@ -115,6 +115,8 @@ export interface SectorState {
   operacaoPosture: OperacaoPosture;
   /** Turn of the last battle in this sector (0 = none). */
   lastBattleTurn: number;
+  /** Turn number until which a Quadra Baile protects this sector (0 = none; §5.11). */
+  baileUntilTurn: number;
 }
 
 export interface FactionState {
@@ -124,6 +126,8 @@ export interface FactionState {
   respeito: number;
   /** Consecutive Manhãs holding the Topo + majority threshold (2 = Dono do Morro). */
   donoStreak: number;
+  /** Turn until which this faction holds a grudge bonus after a traced enemy Denúncia (§5.8). */
+  vengeanceUntilTurn: number;
 }
 
 export type TurnPhase = 'orders' | 'baque' | 'ended';
@@ -131,16 +135,42 @@ export type TurnPhase = 'orders' | 'baque' | 'ended';
 export type StrategicOrder =
   | { type: 'move'; faction: FactionId; from: string; to: string; linkId: string; squadIds: string[] }
   | { type: 'baque'; faction: FactionId; from: string; to: string; linkId: string; squadIds: string[] }
+  | { type: 'ambush'; faction: FactionId; from: string; convoyId: string; linkId: string; squadIds: string[] }
   | { type: 'prontidao'; faction: FactionId; squadId: string; enabled: boolean }
   | { type: 'recruit'; faction: FactionId; sectorId: string; kit: KitId }
   | { type: 'mutirao'; faction: FactionId; sectorId: string }
   | { type: 'arrego'; faction: FactionId; sectorId: string }
   | { type: 'puxadinho'; faction: FactionId; sectorId: string }
+  | { type: 'baile'; faction: FactionId; sectorId: string }
+  | { type: 'denuncia'; faction: FactionId; sectorId: string }
   | { type: 'operacaoPosture'; faction: FactionId; sectorId: string; posture: OperacaoPosture };
 
 export interface OrderValidation {
   ok: boolean;
   reason?: string;
+}
+
+/** Active Carregamento convoy moving from an Entrada along acessos to a Boca Principal (§5.10). */
+export interface CarregamentoConvoy {
+  id: string;
+  faction: FactionId;
+  sectorId: string;
+  destinationId: string;
+  /** Remaining ordered sector ids including current sector -> destinationId. */
+  route: string[];
+  rifles: number;
+  cash: number;
+  spawnedTurn: number;
+}
+
+/** Pending rifle shipment delivered or ambushed — drained into ArsenalState by the UI/campaign loop. */
+export interface ConvoyWeaponGrant {
+  turn: number;
+  faction: FactionId;
+  sectorId: string;
+  sectorName: string;
+  rifles: number;
+  how: 'convoy' | 'looted';
 }
 
 export interface Confronto {
@@ -160,6 +190,8 @@ export interface Confronto {
   attackEdge: AttackEdge;
   seed: number;
   resolved: boolean;
+  /** Optional Carregamento convoy being ambushed in this Confronto (§5.10). */
+  convoyId?: string;
 }
 
 /**
@@ -218,6 +250,13 @@ export interface ChronicleEntry {
     | 'mutirao'
     | 'puxadinho'
     | 'mural'
+    | 'denuncia'
+    | 'denunciaTraced'
+    | 'convoySpawn'
+    | 'convoyArrived'
+    | 'convoyAmbushed'
+    | 'baile'
+    | 'baileBroken'
     | 'victory';
   sectorId?: string;
   faction?: FactionId;
@@ -244,8 +283,11 @@ export interface MorroState {
   factions: Record<FactionId, FactionState>;
   sectors: Record<string, SectorState>;
   squads: StrategicSquad[];
+  convoys: CarregamentoConvoy[];
+  pendingConvoyLoot: ConvoyWeaponGrant[];
   nextSquadSeq: number;
   nextConfrontoSeq: number;
+  nextConvoySeq: number;
   pendingOrders: Record<FactionId, StrategicOrder[]>;
   ordersSubmitted: Record<FactionId, boolean>;
   confrontos: Confronto[];

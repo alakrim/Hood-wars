@@ -16,6 +16,7 @@ import { TIME_OF_DAY_ORDER, type HeroDef, type KitId, type TimeOfDay } from '../
 import {
   linkDefById,
   linkOtherEnd,
+  linksOfSector,
   MORRO_LADEIRA_TORTA,
   neighborsOf,
   sectorDefById,
@@ -24,6 +25,7 @@ import {
   FACTIONS,
   otherFaction,
   type ApplyBattleInput,
+  type CarregamentoConvoy,
   type ComunidadeTier,
   type Confronto,
   type ConfrontoBrief,
@@ -43,11 +45,14 @@ export const MAX_BAQUES_PER_TURN = 2;
 export const DEFAULT_MAX_TURNS = 24;
 export const DONO_SECTOR_TARGET = 7; // 7 of 12 sectors + Topo for 2 consecutive Manhãs
 export const DONO_STREAK_TARGET = 2;
+export const CONVOY_INTERVAL_DAYS = 3;
 
 export const COSTS = {
   mutirao: 45,
   arregoBase: 40,
   puxadinho: 75,
+  denuncia: 40,
+  baile: 30,
   recruitCash: { cria: 35, olheiro: 30, contencao: 55, barricadeiro: 60 } as Record<KitId, number>,
   recruitManpower: { cria: 2, olheiro: 1, contencao: 2, barricadeiro: 2 } as Record<KitId, number>,
 };
@@ -113,6 +118,7 @@ export function createCampaign(opts: NewCampaignOptions = {}): MorroState {
       muralVulgos: [],
       operacaoPosture: 'entocar',
       lastBattleTurn: 0,
+      baileUntilTurn: 0,
     };
   }
 
@@ -159,13 +165,16 @@ export function createCampaign(opts: NewCampaignOptions = {}): MorroState {
     maxTurns: opts.maxTurns ?? DEFAULT_MAX_TURNS,
     atencao: 12,
     factions: {
-      bonde: { id: 'bonde', cash: 140, manpower: 8, respeito: 50, donoStreak: 0 },
-      firma: { id: 'firma', cash: 140, manpower: 8, respeito: 50, donoStreak: 0 },
+      bonde: { id: 'bonde', cash: 140, manpower: 8, respeito: 50, donoStreak: 0, vengeanceUntilTurn: 0 },
+      firma: { id: 'firma', cash: 140, manpower: 8, respeito: 50, donoStreak: 0, vengeanceUntilTurn: 0 },
     },
     sectors,
     squads,
+    convoys: [],
+    pendingConvoyLoot: [],
     nextSquadSeq: seq,
     nextConfrontoSeq: 1,
+    nextConvoySeq: 1,
     pendingOrders: { bonde: [], firma: [] },
     ordersSubmitted: { bonde: false, firma: false },
     confrontos: [],
@@ -201,6 +210,27 @@ export function recomputeAtencao(state: MorroState, graph: MorroGraph = MORRO_LA
 
 export function arregoCost(state: MorroState): number {
   return Math.round(COSTS.arregoBase * (1 + state.atencao / 100));
+}
+
+/** Trace probability (0.12..0.50) when `faction` calls in an anonymous Denúncia (§5.8). Higher where trust is low. */
+export function denunciaTraceChance(state: MorroState, faction: FactionId, graph: MorroGraph = MORRO_LADEIRA_TORTA): number {
+  const own = graph.sectors.filter((d) => state.sectors[d.id]?.owner === faction);
+  const avgCom = own.length
+    ? own.reduce((acc, d) => acc + state.sectors[d.id].comunidade, 0) / own.length
+    : 40;
+  return clamp(0.55 - avgCom / 200, 0.12, 0.5);
+}
+
+/** Return convoys currently visible to `viewer` (own convoys + rival convoys in visible sectors). */
+export function visibleConvoys(
+  state: MorroState,
+  viewer: FactionId,
+  graph: MorroGraph = MORRO_LADEIRA_TORTA,
+): CarregamentoConvoy[] {
+  const intel = computeIntel(state, viewer, graph);
+  return (state.convoys ?? []).filter(
+    (c) => c.faction === viewer || intel[c.sectorId]?.squadCountMin !== null,
+  );
 }
 
 /**
@@ -287,32 +317,46 @@ export function validateOrder(
   if (state.phase !== 'orders') return { ok: false, reason: 'notOrdersPhase' };
   const fac = state.factions[order.faction];
 
-  if (order.type === 'move' || order.type === 'baque') {
+  if (order.type === 'move' || order.type === 'baque' || order.type === 'ambush') {
     const fromSt = state.sectors[order.from];
-    const toSt = state.sectors[order.to];
-    if (!fromSt || !toSt) return { ok: false, reason: 'unknownSector' };
+    const targetSectorId =
+      order.type === 'ambush'
+        ? (state.convoys ?? []).find((c) => c.id === order.convoyId)?.sectorId ?? ''
+        : order.to;
+    const toSt = state.sectors[targetSectorId];
+    if (!fromSt || !toSt) return { ok: false, reason: order.type === 'ambush' ? 'unknownConvoy' : 'unknownSector' };
     if (fromSt.owner !== order.faction) return { ok: false, reason: 'notOwner' };
     if (fromSt.occupiedUntilTurn >= state.turn || toSt.occupiedUntilTurn >= state.turn) {
       return { ok: false, reason: 'sectorOccupied' };
     }
     const link = linkDefById(graph, order.linkId);
-    if (!link || linkOtherEnd(link, order.from) !== order.to) return { ok: false, reason: 'invalidLink' };
+    if (!link || linkOtherEnd(link, order.from) !== targetSectorId) return { ok: false, reason: 'invalidLink' };
     if (order.squadIds.length === 0) return { ok: false, reason: 'noSquads' };
     if (order.squadIds.length > link.cap) return { ok: false, reason: 'exceedsLinkCap' };
 
     if (order.type === 'move' && toSt.owner !== order.faction) {
       return { ok: false, reason: 'moveMustTargetOwnSector' };
     }
-    if (order.type === 'baque') {
-      if (toSt.owner === order.faction) return { ok: false, reason: 'baqueCannotTargetOwnSector' };
-      const prevBaques = existingOrders.filter((o) => o.type === 'baque' && o.faction === order.faction).length;
+    if (order.type === 'baque' || order.type === 'ambush') {
+      if (order.type === 'baque' && toSt.owner === order.faction) {
+        return { ok: false, reason: 'baqueCannotTargetOwnSector' };
+      }
+      if (order.type === 'ambush') {
+        const convoy = (state.convoys ?? []).find((c) => c.id === order.convoyId);
+        if (!convoy || convoy.faction === order.faction) return { ok: false, reason: 'invalidConvoy' };
+        const info = computeIntel(state, order.faction, graph)[convoy.sectorId];
+        if (!info || info.squadCountMin === null) return { ok: false, reason: 'noVision' };
+      }
+      const prevBaques = existingOrders.filter(
+        (o) => (o.type === 'baque' || o.type === 'ambush') && o.faction === order.faction,
+      ).length;
       if (prevBaques >= MAX_BAQUES_PER_TURN) return { ok: false, reason: 'baqueCapReached' };
     }
 
     const usedSquads = new Set<string>();
     for (const prev of existingOrders) {
       if (prev.faction !== order.faction) continue;
-      if (prev.type === 'move' || prev.type === 'baque') {
+      if (prev.type === 'move' || prev.type === 'baque' || prev.type === 'ambush') {
         for (const id of prev.squadIds) usedSquads.add(id);
       }
     }
@@ -343,11 +387,6 @@ export function validateOrder(
     return { ok: true };
   }
 
-  // Economy orders: check sector ownership & cumulative cash/manpower spend
-  const st = state.sectors[order.sectorId];
-  if (!st || st.owner !== order.faction) return { ok: false, reason: 'notOwner' };
-  if (st.occupiedUntilTurn >= state.turn) return { ok: false, reason: 'sectorOccupied' };
-
   let spentCash = 0;
   let spentManpower = 0;
   for (const prev of existingOrders) {
@@ -355,10 +394,43 @@ export function validateOrder(
     if (prev.type === 'mutirao') spentCash += COSTS.mutirao;
     else if (prev.type === 'arrego') spentCash += arregoCost(state);
     else if (prev.type === 'puxadinho') spentCash += COSTS.puxadinho;
+    else if (prev.type === 'denuncia') spentCash += COSTS.denuncia;
+    else if (prev.type === 'baile') spentCash += COSTS.baile;
     else if (prev.type === 'recruit') {
       spentCash += COSTS.recruitCash[prev.kit];
       spentManpower += COSTS.recruitManpower[prev.kit];
     }
+  }
+
+  // Denúncia targets a visible rival sector (§5.8)
+  if (order.type === 'denuncia') {
+    const target = state.sectors[order.sectorId];
+    if (!target || target.owner !== otherFaction(order.faction)) return { ok: false, reason: 'notRivalSector' };
+    if (target.occupiedUntilTurn >= state.turn) return { ok: false, reason: 'sectorOccupied' };
+    const info = computeIntel(state, order.faction, graph)[order.sectorId];
+    if (!info || info.squadCountMin === null) return { ok: false, reason: 'noVision' };
+    if (existingOrders.some((o) => o.type === 'denuncia' && o.faction === order.faction)) {
+      return { ok: false, reason: 'alreadyOrdered' };
+    }
+    if (fac.cash - spentCash < COSTS.denuncia) return { ok: false, reason: 'insufficientCash' };
+    return { ok: true };
+  }
+
+  // Own-sector economy/event orders
+  const st = state.sectors[order.sectorId];
+  if (!st || st.owner !== order.faction) return { ok: false, reason: 'notOwner' };
+  if (st.occupiedUntilTurn >= state.turn) return { ok: false, reason: 'sectorOccupied' };
+
+  if (order.type === 'baile') {
+    const def = sectorDefById(graph, order.sectorId);
+    if (def.kind !== 'quadra') return { ok: false, reason: 'notQuadra' };
+    if (state.tod !== 'tarde' && state.tod !== 'noite') return { ok: false, reason: 'wrongTimeOfDay' };
+    if (st.baileUntilTurn >= state.turn) return { ok: false, reason: 'baileActive' };
+    if (existingOrders.some((o) => o.type === 'baile' && o.faction === order.faction && o.sectorId === order.sectorId)) {
+      return { ok: false, reason: 'alreadyOrdered' };
+    }
+    if (fac.cash - spentCash < COSTS.baile) return { ok: false, reason: 'insufficientCash' };
+    return { ok: true };
   }
 
   if (order.type === 'mutirao') {
@@ -498,12 +570,77 @@ export function resolveOrders(state: MorroState, graph: MorroGraph = MORRO_LADEI
           entocadoUntilTurn: 0,
         });
       }
+    } else if (o.type === 'baile') {
+      const fac = state.factions[o.faction];
+      const st = state.sectors[o.sectorId];
+      const def = sectorDefById(graph, o.sectorId);
+      if (st && st.owner === o.faction && def.kind === 'quadra' && st.baileUntilTurn < state.turn && fac.cash >= COSTS.baile) {
+        fac.cash -= COSTS.baile;
+        fac.cash += 70; // bar & sound yield (net +40)
+        fac.manpower += 2;
+        st.comunidade = clamp(st.comunidade + 14, 0, 100);
+        st.heat = clamp(st.heat + 8, 0, 100);
+        st.baileUntilTurn = state.turn + 1;
+        state.chronicle.push({
+          turn: state.turn,
+          day: state.day,
+          tod: state.tod,
+          kind: 'baile',
+          sectorId: o.sectorId,
+          faction: o.faction,
+          params: { sector: def.name },
+        });
+      }
+    } else if (o.type === 'denuncia') {
+      const fac = state.factions[o.faction];
+      const rival = otherFaction(o.faction);
+      const target = state.sectors[o.sectorId];
+      if (target && target.owner === rival && target.occupiedUntilTurn < state.turn && fac.cash >= COSTS.denuncia) {
+        fac.cash -= COSTS.denuncia;
+        // Calling the state burns trust at home
+        const home =
+          graph.sectors.find((d) => d.bocaPrincipal === o.faction && state.sectors[d.id]?.owner === o.faction) ??
+          graph.sectors.find((d) => state.sectors[d.id]?.owner === o.faction);
+        if (home) {
+          state.sectors[home.id].comunidade = clamp(state.sectors[home.id].comunidade - 6, 0, 100);
+        }
+        const traceChance = denunciaTraceChance(state, o.faction, graph);
+        target.heat = clamp(target.heat + 26, 0, 100);
+        const traced = nextRand(state) < traceChance;
+        const targetName = sectorDefById(graph, o.sectorId).name;
+        if (traced) {
+          fac.respeito = clamp(fac.respeito - 18, 0, 100);
+          state.factions[rival].vengeanceUntilTurn = state.turn + 2;
+          state.chronicle.push({
+            turn: state.turn,
+            day: state.day,
+            tod: state.tod,
+            kind: 'denunciaTraced',
+            sectorId: o.sectorId,
+            faction: o.faction,
+            params: { sector: targetName },
+          });
+        } else {
+          state.chronicle.push({
+            turn: state.turn,
+            day: state.day,
+            tod: state.tod,
+            kind: 'denuncia',
+            sectorId: o.sectorId,
+            params: { sector: targetName },
+          });
+        }
+        recomputeAtencao(state, graph);
+      }
     }
   }
 
-  // 2. Sort movement and baque orders by speed class descending (tie-break deterministically via seeded roll)
+  // 2. Sort movement, baque, and ambush orders by speed class descending (tie-break deterministically)
   const moves = allOrders
-    .filter((o): o is Extract<StrategicOrder, { type: 'move' | 'baque' }> => o.type === 'move' || o.type === 'baque')
+    .filter(
+      (o): o is Extract<StrategicOrder, { type: 'move' | 'baque' | 'ambush' }> =>
+        o.type === 'move' || o.type === 'baque' || o.type === 'ambush',
+    )
     .map((o) => ({
       order: o,
       speed: squadSpeed(state, o.squadIds),
@@ -529,37 +666,49 @@ export function resolveOrders(state: MorroState, graph: MorroGraph = MORRO_LADEI
       })
       .slice(0, remCap);
     if (validIds.length === 0) continue;
+
+    const convoy =
+      order.type === 'ambush' ? (state.convoys ?? []).find((c) => c.id === order.convoyId) : undefined;
+    if (order.type === 'ambush' && !convoy) continue;
+    const targetSectorId = convoy ? convoy.sectorId : (order as { to: string }).to;
+
     linkUsed.set(link.id, used + validIds.length);
 
-    const toSt = state.sectors[order.to];
+    const toSt = state.sectors[targetSectorId];
     if (order.type === 'move' && toSt.owner === order.faction) {
       for (const id of validIds) {
         const sq = state.squads.find((s) => s.id === id)!;
-        sq.sectorId = order.to;
+        sq.sectorId = targetSectorId;
         sq.prontidao = false;
       }
       continue;
     }
 
-    // Baque (or move into a sector whose owner just flipped!)
+    // Baque / Ambush (or move into a sector whose owner just flipped!)
     const targetOwner = toSt.owner;
-    if (targetOwner === order.faction) {
+    if (!convoy && targetOwner === order.faction) {
       for (const id of validIds) {
         const sq = state.squads.find((s) => s.id === id)!;
-        sq.sectorId = order.to;
+        sq.sectorId = targetSectorId;
       }
       continue;
     }
 
-    const defenders = targetOwner ? availableSquadsInSector(state, order.to, targetOwner) : [];
-    const reserveDefenders = targetOwner ? findProntidaoReserves(state, order.to, targetOwner, graph) : [];
+    // Attacking a sector during its Baile breaks proceder (§5.11): Comunidade crashes across the whole map!
+    if (toSt.baileUntilTurn >= state.turn && targetOwner !== order.faction) {
+      penalizeBrokenBaile(state, order.faction, targetSectorId, graph);
+    }
+
+    const defenderFaction = convoy ? convoy.faction : targetOwner;
+    const defenders = defenderFaction ? availableSquadsInSector(state, targetSectorId, defenderFaction) : [];
+    const reserveDefenders = defenderFaction ? findProntidaoReserves(state, targetSectorId, defenderFaction, graph) : [];
 
     // Undefended neutral sector: claimed peacefully without a full tactical battle!
-    if (targetOwner === null && defenders.length === 0) {
+    if (!convoy && targetOwner === null && defenders.length === 0) {
       toSt.owner = order.faction;
       for (const id of validIds) {
         const sq = state.squads.find((s) => s.id === id)!;
-        sq.sectorId = order.to;
+        sq.sectorId = targetSectorId;
         sq.prontidao = false;
       }
       state.chronicle.push({
@@ -567,32 +716,39 @@ export function resolveOrders(state: MorroState, graph: MorroGraph = MORRO_LADEI
         day: state.day,
         tod: state.tod,
         kind: 'capture',
-        sectorId: order.to,
+        sectorId: targetSectorId,
         faction: order.faction,
-        params: { sector: sectorDefById(graph, order.to).name },
+        params: { sector: sectorDefById(graph, targetSectorId).name },
       });
       continue;
     }
 
-    // Undefended enemy sector with no reserves: unopposed takeover (still raises minor Heat)
+    // Undefended enemy sector / unguarded convoy: unopposed takeover or instant ambush!
     if (defenders.length === 0 && reserveDefenders.length === 0) {
-      toSt.owner = order.faction;
-      toSt.heat = clamp(toSt.heat + 6, 0, 100);
-      for (const id of validIds) {
-        const sq = state.squads.find((s) => s.id === id)!;
-        sq.sectorId = order.to;
-        sq.prontidao = false;
+      if (convoy) {
+        seizeConvoy(state, convoy.id, order.faction, graph);
       }
-      state.factions[order.faction].respeito = clamp(state.factions[order.faction].respeito + 3, 0, 100);
-      state.chronicle.push({
-        turn: state.turn,
-        day: state.day,
-        tod: state.tod,
-        kind: 'capture',
-        sectorId: order.to,
-        faction: order.faction,
-        params: { sector: sectorDefById(graph, order.to).name },
-      });
+      if (targetOwner !== order.faction) {
+        toSt.owner = order.faction;
+        toSt.heat = clamp(toSt.heat + 6, 0, 100);
+        for (const id of validIds) {
+          const sq = state.squads.find((s) => s.id === id)!;
+          sq.sectorId = targetSectorId;
+          sq.prontidao = false;
+        }
+        state.factions[order.faction].respeito = clamp(state.factions[order.faction].respeito + 3, 0, 100);
+        if (!convoy) {
+          state.chronicle.push({
+            turn: state.turn,
+            day: state.day,
+            tod: state.tod,
+            kind: 'capture',
+            sectorId: targetSectorId,
+            faction: order.faction,
+            params: { sector: sectorDefById(graph, targetSectorId).name },
+          });
+        }
+      }
       continue;
     }
 
@@ -601,18 +757,19 @@ export function resolveOrders(state: MorroState, graph: MorroGraph = MORRO_LADEI
       id: `c-${state.nextConfrontoSeq++}`,
       turn: state.turn,
       tod: state.tod,
-      sectorId: order.to,
+      sectorId: targetSectorId,
       fromSectorId: order.from,
       linkId: link.id,
       linkKind: link.kind,
       attacker: order.faction,
-      defender: targetOwner,
+      defender: defenderFaction,
       atkSquadIds: validIds,
       defSquadIds: defenders.map((s) => s.id),
       reserveDefSquadIds: reserveDefenders.map((s) => s.id),
       attackEdge: link.kind === 'trilha' ? 'uphill' : 'downhill',
       seed: nextInt(state, 0x7fffffff) + 1,
       resolved: false,
+      convoyId: convoy?.id,
     };
     newConfrontos.push(conf);
   }
@@ -624,6 +781,72 @@ export function resolveOrders(state: MorroState, graph: MorroGraph = MORRO_LADEI
     finishTurn(state, graph);
   }
   return newConfrontos;
+}
+
+function penalizeBrokenBaile(
+  state: MorroState,
+  attacker: FactionId,
+  targetSectorId: string,
+  graph: MorroGraph,
+): void {
+  const target = state.sectors[targetSectorId];
+  target.baileUntilTurn = 0;
+  target.heat = clamp(target.heat + 20, 0, 100);
+  state.factions[attacker].respeito = clamp(state.factions[attacker].respeito - 20, 0, 100);
+  for (const def of graph.sectors) {
+    const st = state.sectors[def.id];
+    if (st.owner === attacker) {
+      st.comunidade = clamp(st.comunidade - 22, 0, 100);
+    }
+  }
+  state.chronicle.push({
+    turn: state.turn,
+    day: state.day,
+    tod: state.tod,
+    kind: 'baileBroken',
+    sectorId: targetSectorId,
+    faction: attacker,
+    params: { sector: sectorDefById(graph, targetSectorId).name },
+  });
+  recomputeAtencao(state, graph);
+}
+
+function seizeConvoy(
+  state: MorroState,
+  convoyId: string,
+  raider: FactionId,
+  graph: MorroGraph,
+): boolean {
+  const list = state.convoys ?? [];
+  const idx = list.findIndex((c) => c.id === convoyId);
+  if (idx < 0) return false;
+  const convoy = list[idx];
+  list.splice(idx, 1);
+  state.convoys = list;
+
+  const secDef = sectorDefById(graph, convoy.sectorId);
+  state.factions[raider].cash += convoy.cash;
+  state.factions[raider].respeito = clamp(state.factions[raider].respeito + 6, 0, 100);
+  state.sectors[convoy.sectorId].heat = clamp(state.sectors[convoy.sectorId].heat + 10, 0, 100);
+  state.pendingConvoyLoot = state.pendingConvoyLoot ?? [];
+  state.pendingConvoyLoot.push({
+    turn: state.turn,
+    faction: raider,
+    sectorId: convoy.sectorId,
+    sectorName: secDef.name,
+    rifles: convoy.rifles,
+    how: 'looted',
+  });
+  state.chronicle.push({
+    turn: state.turn,
+    day: state.day,
+    tod: state.tod,
+    kind: 'convoyAmbushed',
+    sectorId: convoy.sectorId,
+    faction: raider,
+    params: { sector: secDef.name, rifles: convoy.rifles, cash: convoy.cash },
+  });
+  return true;
 }
 
 function findProntidaoReserves(
@@ -798,10 +1021,16 @@ export function applyConfrontoResult(
     st.scarCells = [...merged].slice(0, 16);
   }
 
-  // Respeito swing
-  state.factions[winner].respeito = clamp(state.factions[winner].respeito + 6, 0, 100);
+  // Respeito swing (+ vengeance momentum if attacking a faction that got caught snitching)
+  const vengeanceBonus = atkWon && state.factions[winner].vengeanceUntilTurn >= state.turn ? 4 : 0;
+  state.factions[winner].respeito = clamp(state.factions[winner].respeito + 6 + vengeanceBonus, 0, 100);
   const loser = otherFaction(winner);
   state.factions[loser].respeito = clamp(state.factions[loser].respeito - 4, 0, 100);
+
+  // If this Confronto was a Carregamento ambush and the attacker won, seize the convoy!
+  if (conf.convoyId && atkWon) {
+    seizeConvoy(state, conf.convoyId, conf.attacker, graph);
+  }
 
   state.chronicle.push({
     turn: state.turn,
@@ -847,8 +1076,9 @@ function survivingIdsFromCasualties(
 /**
  * End-of-turn processing:
  * - Passive Heat & natural quiet-turn Heat decay / Comunidade recovery.
+ * - Advance surviving Carregamento convoys 1 step along acessos toward their Boca Principal.
  * - Madrugada: Operações on hottest sectors (heat >= 60) + Ocupação freeze (heat >= 90).
- * - Manhã: Cash + manpower income, squad recovery, Dono do Morro / Domínio / Respeito victory checks.
+ * - Manhã: Cash + manpower income, squad recovery, every-3rd-Manhã Carregamento spawns, victory checks.
  */
 function finishTurn(state: MorroState, graph: MorroGraph): void {
   // Passive Heat and calm recovery
@@ -863,6 +1093,9 @@ function finishTurn(state: MorroState, graph: MorroGraph): void {
     }
   }
   recomputeAtencao(state, graph);
+
+  // Advance surviving convoys 1 step along their route (§5.10)
+  advanceConvoys(state, graph);
 
   // Madrugada Operações (design bible §5.8)
   if (state.tod === 'madrugada') {
@@ -894,6 +1127,127 @@ function finishTurn(state: MorroState, graph: MorroGraph): void {
     state.confrontos = [];
     state.phase = 'orders';
   }
+}
+
+function findConvoyRoute(
+  state: MorroState,
+  fromId: string,
+  destId: string,
+  faction: FactionId,
+  graph: MorroGraph,
+): string[] {
+  if (fromId === destId) return [fromId];
+  const bfs = (ownOnly: boolean): string[] | null => {
+    const visited = new Set<string>([fromId]);
+    const queue: string[][] = [[fromId]];
+    while (queue.length > 0) {
+      const path = queue.shift()!;
+      const cur = path[path.length - 1];
+      for (const link of linksOfSector(graph, cur)) {
+        if (link.kind === 'laje' || link.kind === 'trilha') continue;
+        const nb = linkOtherEnd(link, cur);
+        if (!nb || visited.has(nb)) continue;
+        if (ownOnly && state.sectors[nb]?.owner !== faction) continue;
+        const nextPath = [...path, nb];
+        if (nb === destId) return nextPath;
+        visited.add(nb);
+        queue.push(nextPath);
+      }
+    }
+    return null;
+  };
+  return bfs(true) ?? bfs(false) ?? [fromId, destId];
+}
+
+function spawnCarregamentoConvoys(state: MorroState, graph: MorroGraph): void {
+  state.convoys = state.convoys ?? [];
+  for (const faction of FACTIONS) {
+    const entrada = graph.sectors.find(
+      (d) =>
+        d.kind === 'entrada' &&
+        state.sectors[d.id]?.owner === faction &&
+        state.sectors[d.id].occupiedUntilTurn < state.turn,
+    );
+    if (!entrada) continue;
+    const boca =
+      graph.sectors.find((d) => d.bocaPrincipal === faction && state.sectors[d.id]?.owner === faction) ??
+      graph.sectors.find((d) => d.kind === 'boca' && state.sectors[d.id]?.owner === faction) ??
+      entrada;
+    const route = findConvoyRoute(state, entrada.id, boca.id, faction, graph);
+    const convoy: CarregamentoConvoy = {
+      id: `convoy-${state.nextConvoySeq++}`,
+      faction,
+      sectorId: entrada.id,
+      destinationId: boca.id,
+      route,
+      rifles: 2,
+      cash: 55,
+      spawnedTurn: state.turn,
+    };
+    state.convoys.push(convoy);
+    state.chronicle.push({
+      turn: state.turn,
+      day: state.day,
+      tod: state.tod,
+      kind: 'convoySpawn',
+      sectorId: entrada.id,
+      faction,
+      params: { sector: entrada.name, dest: boca.name },
+    });
+  }
+}
+
+function advanceConvoys(state: MorroState, graph: MorroGraph): void {
+  const snapshot = [...(state.convoys ?? [])];
+  const keep: CarregamentoConvoy[] = [];
+  for (const c of snapshot) {
+    // If sector flipped to rival (without explicit ambush), convoy is intercepted automatically!
+    const curSt = state.sectors[c.sectorId];
+    if (curSt && curSt.owner && curSt.owner !== c.faction) {
+      seizeConvoy(state, c.id, curSt.owner, graph);
+      continue;
+    }
+    // Deliver if already at destination
+    if (c.sectorId === c.destinationId || c.route.length <= 1) {
+      deliverConvoy(state, c, graph);
+      continue;
+    }
+    const nextSector = c.route[1];
+    const nextSt = state.sectors[nextSector];
+    if (nextSt && nextSt.owner === c.faction && nextSt.occupiedUntilTurn < state.turn) {
+      c.sectorId = nextSector;
+      c.route = c.route.slice(1);
+      if (c.sectorId === c.destinationId || c.route.length <= 1) {
+        deliverConvoy(state, c, graph);
+        continue;
+      }
+    }
+    keep.push(c);
+  }
+  state.convoys = keep;
+}
+
+function deliverConvoy(state: MorroState, convoy: CarregamentoConvoy, graph: MorroGraph): void {
+  const destDef = sectorDefById(graph, convoy.sectorId);
+  state.factions[convoy.faction].cash += convoy.cash;
+  state.pendingConvoyLoot = state.pendingConvoyLoot ?? [];
+  state.pendingConvoyLoot.push({
+    turn: state.turn,
+    faction: convoy.faction,
+    sectorId: convoy.sectorId,
+    sectorName: destDef.name,
+    rifles: convoy.rifles,
+    how: 'convoy',
+  });
+  state.chronicle.push({
+    turn: state.turn,
+    day: state.day,
+    tod: state.tod,
+    kind: 'convoyArrived',
+    sectorId: convoy.sectorId,
+    faction: convoy.faction,
+    params: { sector: destDef.name, rifles: convoy.rifles, cash: convoy.cash },
+  });
 }
 
 function resolveMadrugadaOperacoes(state: MorroState, graph: MorroGraph): void {
@@ -989,6 +1343,10 @@ function resolveManhaEconomy(state: MorroState, graph: MorroGraph): void {
   for (const sq of state.squads) {
     sq.strength = clamp(sq.strength + 0.25, 0, 1);
   }
+  // Every third Manhã: Carregamento convoys arrive at controlled Entradas (§5.10)
+  if (state.day % CONVOY_INTERVAL_DAYS === 0) {
+    spawnCarregamentoConvoys(state, graph);
+  }
 }
 
 function checkVictory(state: MorroState, graph: MorroGraph, isManha: boolean): MorroState['win'] {
@@ -1053,5 +1411,15 @@ export function serializeMorroState(state: MorroState): string {
 }
 
 export function deserializeMorroState(raw: string): MorroState {
-  return JSON.parse(raw) as MorroState;
+  const parsed = JSON.parse(raw) as MorroState;
+  parsed.convoys = parsed.convoys ?? [];
+  parsed.pendingConvoyLoot = parsed.pendingConvoyLoot ?? [];
+  parsed.nextConvoySeq = parsed.nextConvoySeq ?? 1;
+  for (const f of FACTIONS) {
+    if (parsed.factions[f]) parsed.factions[f].vengeanceUntilTurn = parsed.factions[f].vengeanceUntilTurn ?? 0;
+  }
+  for (const st of Object.values(parsed.sectors)) {
+    st.baileUntilTurn = st.baileUntilTurn ?? 0;
+  }
+  return parsed;
 }
