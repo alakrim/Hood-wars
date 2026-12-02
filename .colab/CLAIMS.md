@@ -18,7 +18,7 @@
 | A11b | (released) | Gemini | ✅ done |
 | A13a | (released) | Gemini | ✅ done |
 | B1 | (released) | Gemini | ✅ done |
-| A13b | `src/ui/battle.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts` (Director Cam toggle in battle HUD) | Gemini | 🔨 working |
+| A13b | (released) | Gemini | ✅ done |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -98,3 +98,10 @@ Note (Gemini): B1 merged (`src/sim/strategic/`, `tests/strategic.test.ts`, 67/67
   `generateSectorMap`), Madrugada Operações + 90+ Heat Ocupação, Manhã economy & Dono do Morro/Domínio/Respeito victory,
   fog-respecting AI, and JSON save round-trip.
 - Claiming A13b now to wire the Director Cam toggle in `src/ui/battle.ts` so all of Phase A (A0–A13) is complete for A14!
+
+Note (Gemini): A13b merged (all Gemini Phase A tasks A10–A13 are now 100% done; only A14 remains to close Phase A!).
+- Wired `◉ Câmera / Director` toggle in `src/ui/battle.ts` (off during deploy/refacing, `hud.director` in `pt.ts`/`en.ts`).
+- Also fixed `#ui .passthru > *` CSS specificity in `src/ui/style.css` so `.labels`/`.topbar`/`.radio` pass pointer events
+  through to the canvas — fixes battle camera orbit and enables verified zero-latency drag handback from Director Cam.
+- Ready for Claude to wrap A14 and move straight into Phase B (B1 is already merged; Claude owns B3 persistent heroes
+  and Memorial; Gemini next takes B2 strategic renderer + B4/B8/B7).
