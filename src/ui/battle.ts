@@ -67,6 +67,8 @@ export class BattleScreen {
     app.stage.world.setView({ phase: 'battle', battle: this.b, owner: 'def' });
     app.stage.units.reset();
     app.stage.fx.clear();
+    app.stage.fx.ground = app.stage.world.heightAt;
+    app.stage.fx.setSmoke(app.stage.world.fireSpots());
     this.build();
     // We're inside the tap that started the baque: a fine moment to wake the audio up.
     audio.installUnlock();

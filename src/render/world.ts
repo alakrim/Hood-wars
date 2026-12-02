@@ -36,6 +36,10 @@ export interface World {
   materials: Materials;
   decor: Decor;
   setBarricades(cells: number[]): void;
+  /** Top of whatever is solid at world (x, z): ground, laje, roof (−50 off the map). For impacts and debris. */
+  heightAt(x: number, z: number): number;
+  /** Where the barricade fires burn (world positions), for their smoke. */
+  fireSpots(): THREE.Vector3[];
   lampLights: THREE.PointLight[];
   /** Time of day: lit-window brightness (1 = night) and whether the streetlights are on. */
   setLights(windowsLit: number, lampsOn: boolean): void;
@@ -196,6 +200,8 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   // ---- Tier Slicer section caps: a flat plate over every solid the cut passes through, so a sliced block reads
   // like a floor plan (not the inside of its boxes). Rebuilt when the slice level changes.
   const solids = b.footprints();
+  const hf = b.heightfield;
+  const heightAt = (x: number, z: number) => (hf ? hf.at(x, z) : -50);
   const capMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true }));
   capMesh.visible = false;
   group.add(capMesh);
@@ -403,7 +409,9 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   const barricadeGroup = new THREE.Group();
   group.add(barricadeGroup);
   const fires: THREE.Sprite[] = [];
+  const fireSpots: THREE.Vector3[] = [];
   const setBarricades = (cells: number[]) => {
+    fireSpots.length = 0;
     barricadeGroup.clear();
     fires.length = 0;
     if (!cells.length) return;
@@ -427,6 +435,7 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
       fire.scale.set(0.9, 1.2, 1);
       barricadeGroup.add(fire);
       fires.push(fire);
+      fireSpots.push(new THREE.Vector3(cx, base + 0.3, cz));
     }
     mesh.count = k;
     barricadeGroup.add(mesh);
@@ -456,7 +465,10 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   const setView = (v: Partial<DecorView>) => Object.assign(view, v);
 
   const timings = { surfaceMs: mats.surfaceMs, bakeMs };
-  return { group, coords, tiles, clip, maxLevel, materials: mats, decor, timings, setBarricades, lampLights, setLights, setView, update };
+  return {
+    group, coords, tiles, clip, maxLevel, materials: mats, decor, timings, setBarricades, lampLights, setLights, setView, update,
+    heightAt, fireSpots: () => fireSpots,
+  };
 }
 
 /** A faulty sodium lamp: mostly on, with stutters and the odd dropout. Same curve as the glow shader's. */

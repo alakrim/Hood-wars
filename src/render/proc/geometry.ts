@@ -45,6 +45,11 @@ export class Builder {
     return this.boxes.length;
   }
 
+  /** The heightfield built for the AO (after `geometry({ ao: true })`): what's solid where. */
+  get heightfield(): Heightfield | null {
+    return this.hf;
+  }
+
   /** Every box's extent, for things that need the solid volume (the slicer's section caps). */
   footprints(): Array<{ x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; building: boolean }> {
     return this.boxes.map(({ x0, y0, z0, x1, y1, z1, sideMat }) => ({
