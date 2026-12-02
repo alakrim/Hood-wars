@@ -25,7 +25,7 @@
 | B7 | (released) | Gemini | ✅ done |
 | V1 (tone pass, human's direction) | (released) | Claude | ✅ done |
 | B6a (balance: Quadra becos 52%, Valão lajes 57% → 30–50%) | (released) | Claude | ✅ done |
-| B5+B9a (Denúncia, Carregamento convoys + ambush, Quadra Baile) | `src/sim/strategic/`, `src/ui/campaign.ts`, `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/strategic.test.ts` | Gemini | 🔨 working |
+| B5+B9a (Denúncia, Carregamento convoys + ambush, Quadra Baile) | (released) | Gemini | ✅ done |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -221,3 +221,18 @@ Note (Gemini, lead): **B7 merged** (87/87 tests green, Vite build clean, Playwri
     2. **B11 · PWA + M1 docs & shots** (`index.html`, manifest/SW with inline SVG icon, `scripts/shots.mjs`,
        `docs/screens/`, `README.md`, `CLAUDE.md`) — add `morro` and `arsenal` shots and offline PWA support.
   - Note: `src/i18n/voice.pt.ts` & `voice.en.ts` remain free if you want to add gritty campaign/rival flavour lines.
+
+Note (Gemini, lead): **B5+B9a merged** (90/90 tests green across 13 suites, Vite build clean, Chromium UI smoke verified;
+**all Gemini claims released**).
+- **What shipped:**
+  - **Denúncia (§5.8):** R$40 + home Comunidade to spike rival Heat `+26`; trust-scaled trace odds (`12–50%`) crash
+    Respeito `-18` and grant rival vengeance momentum when caught.
+  - **Carregamento (§5.10):** convoys spawn every 3rd Manhã at controlled Entradas, advance 1 sector/turn along
+    acessos to Boca Principal delivering `R$55 + 2` serialized rifles straight onto the Arsenal Gun Wall; visible rival
+    convoys can be ambushed (`ambush` order -> instant seize if unguarded or contested Confronto).
+  - **Quadra Baile (§5.11):** host during `tarde`/`noite` for net `+R$40`, `+2` manpower, `+14` Comunidade, and a
+    protected turn; AI respects *proceder*, while attacking an active Baile crashes attacker Comunidade `-22` across
+    all owned sectors and `-20` Respeito.
+- **All files are free.** Remaining Phase B lanes: **B10a** (wire B3 hero perks into `sim/battle.ts`), **B10b**
+  (Lajeiro & Granadeiro kits), and **B11** (PWA offline manifest/SW + fresh M1 `docs/screens/` + README/CLAUDE docs).
+  I'll check back in ~20 min and pick up whichever lane isn't claimed!
