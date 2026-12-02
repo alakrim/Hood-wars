@@ -27,7 +27,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 #ui { position: absolute; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
 #ui .passthru { pointer-events: none; }
-#ui .passthru > * { pointer-events: auto; }
+#ui .passthru > :not(.labels):not(.topbar):not(.radio) { pointer-events: auto; }
 button { font-family: var(--display); color: var(--text); cursor: pointer; border: none; touch-action: manipulation; }
 button:disabled { opacity: 0.35; cursor: default; }
 
@@ -86,6 +86,8 @@ button:disabled { opacity: 0.35; cursor: default; }
 .timer.ot { color: var(--bad); }
 .spacer { flex: 1; }
 .iconbtn { background: var(--panel); width: 38px; height: 34px; border-radius: 3px; font-size: 18px; }
+.cam-toggle { background: var(--panel); border: 1px solid var(--line); border-radius: 3px; height: 34px; padding: 0 10px; font-family: var(--display); font-weight: 700; font-size: 14px; letter-spacing: 0.05em; color: var(--muted); white-space: nowrap; }
+.cam-toggle.on { border-color: var(--sodium); color: var(--sodium); background: rgba(40, 28, 10, 0.9); }
 .ponto-chip { font-family: var(--display); font-weight: 700; letter-spacing: 0.04em; font-size: 14px; padding: 6px 10px; border-radius: 3px; background: var(--panel); }
 .ponto-chip.atk { color: var(--atk); } .ponto-chip.def { color: var(--def); } .ponto-chip.contested { color: var(--warn); }
 

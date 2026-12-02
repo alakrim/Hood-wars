@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Battle, TICK_HZ, type BattleEvent, type BattleResult, type Soldier } from '../sim/battle';
 import { DIR_VEC, type CallId, type Dir8, type Side } from '../sim/types';
 import { PAL } from '../render/palette';
+import { DirectorCam } from '../render/directorCam';
 import { soldierPos } from '../render/units';
 import { t } from '../i18n';
 import { h, vibrate } from './dom';
@@ -37,6 +38,8 @@ export class BattleScreen {
   private callBtns: HTMLButtonElement[] = [];
   private momBtns: Array<{ el: HTMLButtonElement; s: Soldier }> = [];
   private reforcoBtn: HTMLButtonElement | null = null;
+  private directorBtn: HTMLButtonElement | null = null;
+  private director: DirectorCam;
   private targetChip = h('button', { class: 'target-chip', style: 'display:none' });
   private refaceBox: HTMLElement | null = null;
   private acc = 0;
@@ -63,6 +66,7 @@ export class BattleScreen {
     this.speed = (o.replay ? 2 : 1) * dev;
     this.names = squadNames(this.b);
     this.labels = new Labels(app.stage, (idx) => this.tapSquad(idx));
+    this.director = new DirectorCam(app.stage, { onChange: (on) => this.syncDirectorBtn(on) });
     app.stage.world.setBarricades(this.b.barricades);
     app.stage.world.setView({ phase: 'battle', battle: this.b, owner: 'def' });
     app.stage.units.reset();
@@ -83,14 +87,29 @@ export class BattleScreen {
     return this.o.side;
   }
 
+  private syncDirectorBtn(on: boolean): void {
+    if (!this.directorBtn) return;
+    this.directorBtn.classList.toggle('on', on);
+    this.directorBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
   private build(): void {
     const own = this.side;
+    this.directorBtn = h('button', {
+      class: 'cam-toggle',
+      'aria-pressed': 'false',
+      onclick: () => {
+        if (this.refacing > 0 || this.b.result) return;
+        this.director.toggle();
+      },
+    }, `◉ ${t('hud.director')}`) as HTMLButtonElement;
     const top = h('div', { class: 'topbar' },
       h('div', { class: `title-chip ${own === 'def' ? 'def' : ''}` }, this.o.replay ? t('hud.replay') : t(own === 'atk' ? 'hud.live.atk' : 'hud.live.def')),
       this.ponto,
       h('div', { class: 'spacer' }),
       this.timer,
       h('div', { class: 'spacer' }),
+      this.directorBtn,
       this.o.replay ? h('div', { class: 'speed' }, ...[1, 2, 4].map((s) => h('button', { class: s === this.speed ? 'on' : '', onclick: (e: Event) => this.setSpeed(s, e.target as HTMLElement) }, `${s}×`)),
         h('button', { onclick: () => this.skip() }, '⏭')) : null,
       h('button', { class: 'iconbtn', onclick: () => this.app.menu(), 'aria-label': 'menu' }, '✕'),
@@ -213,6 +232,7 @@ export class BattleScreen {
     }
     const alpha = b.result ? 0 : Math.min(1, this.acc * TICK_HZ);
     const viewer = this.o.replay ? null : this.side;
+    if (this.refacing <= 0 && !b.result) this.director.update(b, alpha, viewer, dt, time);
     this.app.stage.units.selectedSquad = this.selected;
     this.app.stage.units.sync(b, alpha, viewer, time);
     this.labels.update(b, alpha, viewer, this.side, time, this.selected, this.names);
@@ -232,9 +252,10 @@ export class BattleScreen {
     const st = b.ponto;
     this.ponto.className = `ponto-chip ${st}`;
     this.ponto.textContent = b.overtime ? `${t('hud.overtime')} · ${t(`hud.ponto.${st}`)}` : t(`hud.ponto.${st}`);
+    const fighting = this.refacing <= 0 && !b.result;
+    if (this.directorBtn) this.directorBtn.disabled = !fighting;
     if (!this.o.live) return;
     const own = this.side;
-    const fighting = this.refacing <= 0 && !b.result;
     this.rojoes.textContent = `✺ ${b.rojoes[own]}`;
     const target = this.selected >= 0 ? this.names[this.selected] : t('call.all');
     for (const btn of this.callBtns) {
@@ -261,6 +282,7 @@ export class BattleScreen {
     const b = this.b;
     const own = this.side;
     const fx = this.app.stage.fx;
+    this.director.onEvent(b, e, this.o.replay ? null : own, this.now);
     switch (e.t) {
       case 'shot': {
         this.hear(e.from, e.momento);
@@ -435,6 +457,7 @@ export class BattleScreen {
 
   destroy(): void {
     this.unhook();
+    this.director.dispose();
     this.app.onTap = null;
     this.app.stage.clearFan();
     this.labels.clear();
