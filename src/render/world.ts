@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { K, type Grid } from '../sim/grid';
 import { PAL, pick, visRng } from './palette';
-import { Builder } from './proc/geometry';
+import { Builder, SURF } from './proc/geometry';
 import { GLOW_TEX } from './proc/textures';
-import { makeMaterials, type Materials } from './materials';
+import { makeMaterials, SECTION, SECTION_EARTH, type Materials } from './materials';
 import { buildDecor, type Decor, type DecorView } from './decor';
 
 export { GLOW_TEX };
@@ -36,6 +36,8 @@ export interface World {
   decor: Decor;
   setBarricades(cells: number[]): void;
   lampLights: THREE.PointLight[];
+  /** Boot cost: surface texture and the world mesh bake (with AO), in ms. */
+  timings: { surfaceMs: number; bakeMs: number };
   /** What decor reacts to (phase, time of day, the battle, who holds the block). */
   setView(view: Partial<DecorView>): void;
   update(t: number): void;
@@ -46,7 +48,8 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   const rnd = visRng(7);
   const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
   const clipping = [clip];
-  const mats = makeMaterials(clipping);
+  const mats = makeMaterials(clipping, quality);
+  let bakeMs = 0;
   const group = new THREE.Group();
   const b = new Builder();
   const W = g.w;
@@ -86,13 +89,13 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
         case K.VOID: {
           const top = band + 2 + rnd() * 0.9;
           const col = pick(PAL.voidMass, rnd);
-          b.box(x0, FOUND, z0, x1, top, z1, PAL.concreteDark, col, 0.5);
+          b.box(x0, FOUND, z0, x1, top, z1, PAL.concreteDark, col, 0.5, SURF.CONCRETE, SURF.REBOCO);
           addWindows(x, y, band, Math.floor(top), 0.6);
           break;
         }
         case K.OPEN: case K.BARRICADE: {
           const top = g.ponto[c] ? PAL.ponto : PAL.ground.clone().multiplyScalar(0.85 + rnd() * 0.25);
-          b.box(x0, FOUND, z0, x1, band, z1, top, PAL.concrete, 0.45);
+          b.box(x0, FOUND, z0, x1, band, z1, top, PAL.concrete, 0.45, SURF.CONCRETE, SURF.CONCRETE);
           break;
         }
         case K.STAIRS: {
@@ -101,7 +104,7 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
             const nk = kindAt(x + dx, y + dy);
             if ((nk === K.OPEN || nk === K.STAIRS) && g.band[(y + dy) * W + (x + dx)] === band - 1) { dir = [dx, dy]; break; }
           }
-          b.box(x0, FOUND, z0, x1, band - (dir ? 1 : 0), z1, PAL.stairs, PAL.concrete, 0.45);
+          b.box(x0, FOUND, z0, x1, band - (dir ? 1 : 0), z1, PAL.stairs, PAL.concrete, 0.45, SURF.CONCRETE, SURF.CONCRETE);
           if (dir) {
             for (let i = 0; i < 4; i++) {
               const h = band - 1 + (i + 1) / 4;
@@ -111,22 +114,23 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
               else if (dir[1] === 1) sz0 = z0 + f;
               else if (dir[0] === -1) sx0 = x0 + f;
               else sx1 = x1 - f;
-              b.box(sx0, band - 1, sz0, sx1, h, sz1, PAL.stairs.clone().multiplyScalar(0.9 + i * 0.04), PAL.concrete, 0.8);
+              b.box(sx0, band - 1, sz0, sx1, h, sz1, PAL.stairs.clone().multiplyScalar(0.9 + i * 0.04), PAL.concrete, 0.8, SURF.CONCRETE, SURF.CONCRETE);
             }
           }
           break;
         }
         case K.WALL: {
-          b.box(x0, FOUND, z0, x1, band, z1, PAL.ground, PAL.concrete, 0.45);
-          b.box(x0 + 0.06, band, z0 + 0.06, x1 - 0.06, band + 0.35, z1 - 0.06, PAL.wall, PAL.wall, 0.75);
+          b.box(x0, FOUND, z0, x1, band, z1, PAL.ground, PAL.concrete, 0.45, SURF.CONCRETE, SURF.CONCRETE);
+          b.box(x0 + 0.06, band, z0 + 0.06, x1 - 0.06, band + 0.35, z1 - 0.06, PAL.wall, PAL.wall, 0.75, SURF.REBOCO, SURF.REBOCO);
           break;
         }
         case K.BUILDING: case K.TANK: {
           const roof = band + g.floors[c];
           maxLevel = Math.max(maxLevel, roof + (k === K.TANK ? 1 : 0));
-          const col = rnd() < 0.35 ? pick(PAL.plaster, rnd) : pick(PAL.brick, rnd);
-          b.box(x0, FOUND, z0, x1, roof, z1, PAL.slab, col.clone().multiplyScalar(0.85 + rnd() * 0.2), 0.5);
-          b.box(x0 - 0.04, roof - 0.1, z0 - 0.04, x1 + 0.04, roof + 0.03, z1 + 0.04, PAL.slab, PAL.concreteDark, 0.9);
+          const plastered = rnd() < 0.35;
+          const col = plastered ? pick(PAL.plaster, rnd) : pick(PAL.brick, rnd);
+          b.box(x0, FOUND, z0, x1, roof, z1, PAL.slab, col.clone().multiplyScalar(0.85 + rnd() * 0.2), 0.5, SURF.CONCRETE, plastered ? SURF.REBOCO : SURF.BRICK);
+          b.box(x0 - 0.04, roof - 0.1, z0 - 0.04, x1 + 0.04, roof + 0.03, z1 + 0.04, PAL.slab, PAL.concreteDark, 0.9, SURF.CONCRETE, SURF.CONCRETE);
           addWindows(x, y, band - 2, roof);
           if (k === K.TANK) tanks.push(new THREE.Vector3(x0 + 0.5, roof, z0 + 0.5));
           else if (rnd() < 0.45) {
@@ -150,22 +154,23 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
       const x0 = cellX0(x), z0 = cellZ0(y);
       if (y >= H) {
         const lvl = bandOf(H - 1) + 1.2 + (y - H) * 1.3 + rnd() * 0.8;
-        b.box(x0, FOUND, z0, x0 + 1, lvl, z0 + 1, pick(PAL.mata, rnd), pick(PAL.mata, rnd), 0.6);
+        b.box(x0, FOUND, z0, x0 + 1, lvl, z0 + 1, pick(PAL.mata, rnd), pick(PAL.mata, rnd), 0.6, SURF.MATA, SURF.MATA);
         continue;
       }
       if (y < 0) {
-        b.box(x0, FOUND, z0, x0 + 1, -0.02, z0 + 1, PAL.asphalt, PAL.asphalt, 0.8);
+        b.box(x0, FOUND, z0, x0 + 1, -0.02, z0 + 1, PAL.asphalt, PAL.asphalt, 0.8, SURF.ASPHALT, SURF.ASPHALT);
         continue;
       }
       const edge = x < 0 ? -x : x - W + 1;
       const base = bandOf(y) - edge * 0.25;
       if (rnd() < 0.12) {
-        b.box(x0, FOUND, z0, x0 + 1, base, z0 + 1, PAL.ground, PAL.concrete, 0.4);
+        b.box(x0, FOUND, z0, x0 + 1, base, z0 + 1, PAL.ground, PAL.concrete, 0.4, SURF.CONCRETE, SURF.CONCRETE);
         continue;
       }
       const floors = 1 + Math.floor(rnd() * 3);
-      const col = (rnd() < 0.3 ? pick(PAL.plaster, rnd) : pick(PAL.brick, rnd)).clone().multiplyScalar(0.8);
-      b.box(x0, FOUND, z0, x0 + 1, base + floors, z0 + 1, PAL.slab.clone().multiplyScalar(0.7), col, 0.5);
+      const plastered = rnd() < 0.3;
+      const col = (plastered ? pick(PAL.plaster, rnd) : pick(PAL.brick, rnd)).clone().multiplyScalar(0.8);
+      b.box(x0, FOUND, z0, x0 + 1, base + floors, z0 + 1, PAL.slab.clone().multiplyScalar(0.7), col, 0.5, SURF.CONCRETE, plastered ? SURF.REBOCO : SURF.BRICK);
       for (const [dx, ry] of [[1, Math.PI / 2], [-1, -Math.PI / 2]] as Array<[number, number]>) {
         for (let L = 0; L < floors; L++) {
           if (rnd() < 0.45) continue;
@@ -179,9 +184,41 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
     }
   }
 
-  const worldMesh = new THREE.Mesh(b.geometry(), mats.world);
+  const t0 = performance.now();
+  const worldMesh = new THREE.Mesh(b.geometry({ ao: true }), mats.world);
+  bakeMs = performance.now() - t0;
   worldMesh.receiveShadow = true;
   group.add(worldMesh);
+
+  // ---- Tier Slicer section caps: a flat plate over every solid the cut passes through, so a sliced block reads
+  // like a floor plan (not the inside of its boxes). Rebuilt when the slice level changes.
+  const solids = b.footprints();
+  const capMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true }));
+  capMesh.visible = false;
+  group.add(capMesh);
+  let capAt = clip.constant;
+  const updateCap = () => {
+    if (clip.constant === capAt) return;
+    capAt = clip.constant;
+    capMesh.geometry.dispose();
+    capMesh.visible = capAt < 999;
+    if (!capMesh.visible) return;
+    const y = capAt - 0.003;
+    const pos: number[] = [];
+    const col: number[] = [];
+    for (const s of solids) {
+      if (s.y0 >= y || s.y1 <= y + 0.01) continue;
+      // Earth caps sit a hair lower, so where a building stands on the hill its section wins.
+      const yy = s.building ? y : y - 0.002;
+      pos.push(s.x0, yy, s.z0, s.x0, yy, s.z1, s.x1, yy, s.z1, s.x0, yy, s.z0, s.x1, yy, s.z1, s.x1, yy, s.z0);
+      const c = s.building ? SECTION : SECTION_EARTH;
+      for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    capMesh.geometry = geo;
+  };
 
   // ---- windows
   {
@@ -331,7 +368,8 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
     const black = new THREE.Color(0, 0, 0);
     g.nodes.forEach((_, i) => {
       coords.node(i, p);
-      tiles.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y + 0.03, p.z));
+      // Above the roof rims (+0.03) so the zone tiles never z-fight with them.
+      tiles.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y + 0.055, p.z));
       tiles.setColorAt(i, black);
     });
     tiles.renderOrder = 2;
@@ -377,8 +415,10 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
       f.scale.set(0.8 * flick, 1.15 * flick, 1);
     });
     decor.update(t, view);
+    updateCap();
   };
   const setView = (v: Partial<DecorView>) => Object.assign(view, v);
 
-  return { group, coords, tiles, clip, maxLevel, materials: mats, decor, setBarricades, lampLights, setView, update };
+  const timings = { surfaceMs: mats.surfaceMs, bakeMs };
+  return { group, coords, tiles, clip, maxLevel, materials: mats, decor, timings, setBarricades, lampLights, setView, update };
 }

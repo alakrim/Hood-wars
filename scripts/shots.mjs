@@ -19,7 +19,7 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => {
   return [k, v ?? '1'];
 }));
 const tiers = (args.q ?? 'low,high').split(',');
-const SCREENS = ['menu', 'deployAtk', 'deployDef', 'slice', 'battle'];
+const SCREENS = ['menu', 'deployAtk', 'deployDef', 'slice', 'closeup', 'battle'];
 const only = args.only ? args.only.split(',') : SCREENS;
 const out = args.out ?? 'shots';
 const dsf = Number(args.dsf ?? 1);
@@ -45,7 +45,9 @@ async function frame(page) {
   return page.evaluate(() => {
     const { camera } = window.vulgo.stage;
     const cam = camera.position.toArray().map((v) => +v.toFixed(3)).join(',');
-    return { ...window.vulgo.stage.perf.info, cam };
+    const tm = window.vulgo.stage.world.timings ?? {};
+    const boot = `tex ${Math.round(tm.surfaceMs ?? 0)} / bake ${Math.round(tm.bakeMs ?? 0)} ms`;
+    return { ...window.vulgo.stage.perf.info, cam, boot };
   });
 }
 
@@ -61,7 +63,19 @@ const steps = {
   menu: async () => {},
   deployAtk: async (page) => { await page.evaluate(() => window.vulgo.attack()); await still(page); },
   deployDef: async (page) => { await page.evaluate(() => window.vulgo.defend()); await still(page); },
-  slice: async (page) => { await page.evaluate(() => { window.vulgo.defend(); window.vulgo.stage.setSlice(1); }); await still(page); },
+  // The Andares slider at level 2 (the slider sets level + 0.5).
+  slice: async (page) => { await page.evaluate(() => { window.vulgo.defend(); window.vulgo.stage.setSlice(2.5); }); await still(page); },
+  /** Close on the Escadão and its walls: for checking materials and AO. */
+  closeup: async (page) => {
+    await page.evaluate(() => {
+      window.vulgo.defend();
+      const { controls, camera } = window.vulgo.stage;
+      controls.target.set(-0.5, 2.2, 1.5);
+      camera.position.set(3.2, 5.4, 6.4);
+      controls.update();
+    });
+    await still(page);
+  },
   battle: async (page) => {
     await page.evaluate(() => window.vulgo.defend());
     await page.click('.btn.go');
@@ -98,14 +112,14 @@ for (const q of tiers) {
     const info = await frame(page);
     const file = join(out, `${screen}-${q}.png`);
     await page.screenshot({ path: file });
-    rows.push({ screen, q, calls: info.calls, tris: info.tris, fps: info.fps, cam: info.cam, file });
+    rows.push({ screen, q, calls: info.calls, tris: info.tris, fps: info.fps, boot: info.boot, cam: info.cam, file });
     await ctx.close();
   }
 }
 await browser.close();
 await server.close();
 
-console.table(rows.map(({ screen, q, calls, tris, fps, cam }) => ({ screen, q, calls, tris, fps, cam })));
+console.table(rows.map(({ screen, q, calls, tris, fps, boot }) => ({ screen, q, calls, tris, fps, boot })));
 writeFileSync(join(out, 'report.json'), JSON.stringify({ params: extra, dsf, seed, rows }, null, 2));
 if (errors) {
   console.error(`${errors} page/console error(s)`);
