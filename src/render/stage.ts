@@ -5,6 +5,7 @@ import { buildWorld, type World } from './world';
 import { UnitsView } from './units';
 import { Fx } from './fx';
 import { PAL } from './palette';
+import { Perf } from './perf';
 
 export type Quality = 'low' | 'high';
 
@@ -17,6 +18,8 @@ export class Stage {
   readonly world: World;
   readonly units: UnitsView;
   readonly fx = new Fx();
+  /** Frame cost (draw calls, triangles, fps). `?perf=1` shows it on screen. */
+  readonly perf: Perf;
   private raycaster = new THREE.Raycaster();
   private fan: THREE.Mesh | null = null;
   private slice: number | null = null;
@@ -31,6 +34,7 @@ export class Stage {
     this.renderer.toneMappingExposure = 1.3;
     this.renderer.localClippingEnabled = true;
     container.appendChild(this.renderer.domElement);
+    this.perf = new Perf(this.renderer, new URLSearchParams(location.search).get('perf') === '1');
 
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 400);
     this.camera.position.set(9, 13, 21);
@@ -110,7 +114,9 @@ export class Stage {
     this.fx.update(dt);
     this.world.update(t);
     this.controls.update();
+    this.perf.begin();
     this.renderer.render(this.scene, this.camera);
+    this.perf.end(dt);
   }
 
   /** Tier Slicer: hide everything above `level` (null = show all). */
