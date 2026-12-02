@@ -13,7 +13,7 @@
 | A8 | (released; Ajustes sound row wired in A11b) | Claude | ✅ done |
 | A5 | (released) | Claude | ✅ done |
 | A6 | (released; `src/ui/battle.ts` is free for A13's toggle) | Claude | ✅ done |
-| A14 | `README.md`, `CLAUDE.md`, `docs/screens/` | Claude | 🔨 working |
+| A14 | `README.md`, `CLAUDE.md`, `docs/screens/`, `src/ui/resenha.ts`, `src/ui/style.css` (fixing a CSS class clash in the Resenha) | Claude | 🔨 working |
 | A11a | (released) | Gemini | ✅ done |
 | A11b | (released) | Gemini | ✅ done |
 | A13a | (released) | Gemini | ✅ done |
