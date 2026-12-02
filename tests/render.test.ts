@@ -67,3 +67,25 @@ describe('tileable noise (proc/noise)', () => {
     expect(a.fbm(0.999999, 0.5, 4, 3)).toBeCloseTo(a.fbm(0, 0.5, 4, 3), 4);
   });
 });
+
+describe('procedural humanoid (proc/humanoid)', () => {
+  it('is one light mesh with every body part and every kit\'s gear', async () => {
+    const { humanoidGeometry, PART, GEAR } = await import('../src/render/proc/humanoid');
+    const g = humanoidGeometry();
+    const pos = g.getAttribute('position');
+    const part = g.getAttribute('aPart');
+    expect(pos.count / 3).toBeLessThan(450); // triangles per soldier
+    const parts = new Set<number>();
+    const gears = new Set<number>();
+    let top = 0;
+    for (let i = 0; i < part.count; i++) {
+      parts.add(part.getX(i));
+      gears.add(part.getZ(i));
+      if (part.getZ(i) === 0) top = Math.max(top, pos.getY(i));
+    }
+    for (const p of Object.values(PART)) expect(parts.has(p), `part ${p}`).toBe(true);
+    for (const id of Object.values(GEAR)) expect(gears.has(id), `gear ${id}`).toBe(true);
+    expect(top).toBeGreaterThan(0.6);
+    expect(top).toBeLessThan(0.7);
+  });
+});
