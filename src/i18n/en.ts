@@ -26,7 +26,7 @@ export const EN: Record<string, string> = {
   'menu.defend': 'DEFEND',
   'menu.defend.sub': 'Set the plan. Sleep. See what happens.',
   'menu.settings': 'SETTINGS',
-  'menu.footer': 'M0 · Uma Laje · prototype',
+  'menu.footer': 'M1 · Um Morro · prototype',
   'menu.rotate': 'Turn your phone sideways, partner. It plays better.',
 
   'set.title': 'Settings',

@@ -1,0 +1,19 @@
+{
+  "name": "Vulgo — Um Morro",
+  "short_name": "Vulgo",
+  "description": "Two-layer Rio hillside tactical & strategic war game. Carioca first.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#05070d",
+  "theme_color": "#05070d",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

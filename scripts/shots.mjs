@@ -20,7 +20,7 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => {
   return i < 0 ? [body, '1'] : [body.slice(0, i), body.slice(i + 1)];
 }));
 const tiers = (args.q ?? 'low,high').split(',');
-const SCREENS = ['menu', 'deployAtk', 'deployDef', 'slice', 'closeup', 'battle'];
+const SCREENS = ['menu', 'morro', 'arsenal', 'deployAtk', 'deployDef', 'slice', 'closeup', 'battle'];
 const only = args.only ? args.only.split(',') : SCREENS;
 const out = args.out ?? 'shots';
 const dsf = Number(args.dsf ?? 1);
@@ -62,6 +62,21 @@ const still = (page) => page.evaluate(() => {
 
 const steps = {
   menu: async () => {},
+  morro: async (page) => {
+    await page.evaluate(() => window.vulgo.startCampaign(true));
+    await page.waitForSelector('.sec-badge', { timeout: 15000 });
+    await still(page);
+  },
+  arsenal: async (page) => {
+    await page.evaluate(() => window.vulgo.startCampaign(true));
+    await page.waitForSelector('.sec-badge', { timeout: 15000 });
+    await still(page);
+    await page.evaluate(() => {
+      const btn = [...document.querySelectorAll('.topbar button')].find((b) => b.textContent?.includes('Arsenal'));
+      btn?.click();
+    });
+    await page.waitForSelector('.modal', { timeout: 10000 });
+  },
   deployAtk: async (page) => { await page.evaluate(() => window.vulgo.attack()); await still(page); },
   deployDef: async (page) => { await page.evaluate(() => window.vulgo.defend()); await still(page); },
   // The Andares slider at level 2 (the slider sets level + 0.5).

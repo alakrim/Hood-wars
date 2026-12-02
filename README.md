@@ -12,6 +12,26 @@ A mobile-first, multiplayer, two-layer strategy game set on a fictional Rio hill
 
 ---
 
+## Phase B · M1 *Um Morro*: playable 12-sector campaign
+
+Built on top of Phase A by Gemini (lead) and Claude following `COLLAB.md` and `.colab/PLAN.md` §7. Instant Skirmish (`PARTIU` / `DEFENDER`) remains untouched alongside the full **UM MORRO** campaign. **Still zero external media assets — vector SVG icon and offline PWA included.**
+
+| | |
+|---|---|
+| ![Morro da Ladeira Torta](docs/screens/morro.jpg) | ![Arsenal com História](docs/screens/arsenal.jpg) |
+
+- **3D Strategic Morro (`Morro da Ladeira Torta`):** 12 stepped sectors across 5 tiers (*Pé do Morro* to *Topo da Antena*) with typed links (*Acesso, Beco, Pinguela, Laje, hidden Trilha*), miniature Puxadinho-growing favela clusters, animated Rio pipas, Heat/Ocupação rings, raycast picking, and a smooth cubic-eased 3D camera dive straight into each live tactical battle (8 draw calls sharing the single `Stage` renderer).
+- **4-phase day cycle & simultaneous secret orders:** *Tarde → Noite → Madrugada → Manhã*. Issue secret *Baques*, troop movements, *Mutirões*, *Arrego*, *Puxadinho*, recruitment, and *Operação* postures; resolve clashes live in the tactical diorama or via Auto-resolve.
+- **Persistent Heroes, Embarrassment Vulgos, Perks & Memorial:** named heroes earn XP for doing their job (never kills), carry wounds between turns, pick 1-of-2 tactical perks (all 11 perks active in live battles without altering unperked skirmish balance), earn vulgos from what actually happened, and get sober documentary epilogues in the **Memorial** when they die, get taken, or leave the life.
+- **Arsenal com História:** every rifle has a serial number, battle/shot/hit tallies, owner lineage across factions (*de casa, catada, carregamento, mercado, operação*), legendary Carioca nicknames (*O Pregador, A Viúva, Dona Lúcia…*), Atenção-scaled *Mercado Negro*, and Comunidade-mitigated Madrugada seizures.
+- **Strategic depth & *proceder*:**
+  - **Denúncia:** spend cash + home Comunidade to dump Heat on a visible rival sector — with trust-scaled trace odds that crash your Respeito if word gets out.
+  - **Carregamento:** every 3rd Manhã, rifle convoys roll from controlled Entradas along acessos to your Boca Principal and mint new serialized rifles onto the Gun Wall — unless a rival ambushes them first.
+  - **Quadra Baile:** host a baile for cash, manpower, trust and a protected turn; breaking *proceder* by attacking an active baile crashes your Comunidade across the whole morro.
+- **Offline PWA + Autosave:** IndexedDB campaign persistence (`localStorage` fallback), web app manifest, vector SVG icon, and offline-first Service Worker (`public/sw.js`).
+
+---
+
 ## Phase A · *Glow-up*: a better-looking, funnier, grittier slice
 
 Built on top of M0 by two AIs working together through `COLLAB.md` (Gemini leading, Claude co-building; the plan
@@ -71,25 +91,26 @@ The first milestone in the roadmap (design bible §15). It answers one question:
 
 ### What's in it
 
-**Two modes**
+**Modes**
 
-- **PARTIU (attack):**
+- **UM MORRO (campaign):** 12-sector strategic territory war over *Morro da Ladeira Torta* with live tactical dives, persistent heroes, Arsenal com História, Denúncia, Carregamentos, Bailes, and IndexedDB autosave.
+- **PARTIU (skirmish attack):**
   1. Place your squads on the Plano de Ataque. Your Olheiros give live intel: you only see the defenders they can see.
   2. Fight a live 90 s *baque* against one of three AI-run defense plans.
-- **DEFENDER (defense):**
+- **DEFENDER (skirmish defense):**
   1. Edit your Plano de Defesa and lock it in.
   2. At 4:12 am the push arrives: *"Ó o baque! Tão subindo na Boca."*
   3. Join live (*Defesa ao vivo*): you get 15 s to turn your squads (not move them) while the attacker deploys, then live calls. Or let the plan run on its own and watch the replay.
 
-**The block:** *Largo da Boca*, a 14×20 hillside with five terraces.
+**The blocks:** *Largo da Boca*, *Quadra do Baile*, and *Escadaria do Valão* (plus procedural sector maps for all 12 morro sectors).
 
-- Routes up: the lit Escadão, two dark becos, ladders, and rooftop routes that only Crias can use.
+- Routes up: lit Escadão, dark becos, ladders, pinguelas, and rooftop routes that only Crias can use.
 - The Ponto plaza at the top is the objective.
 
 **Squads**
 
 - **4 kits:** Cria, Contenção, Barricadeiro, Olheiro.
-- **4 heroes,** each with their own stats and a once-per-battle Momento: Gato, Mira, Muralha, Tubarão.
+- **4 heroes,** each with their own stats, level-up perks, and a once-per-battle Momento: Gato, Mira, Muralha, Tubarão.
 
 **The battle model** (design bible §5.4, §6.5)
 
@@ -103,14 +124,14 @@ The first milestone in the roadmap (design bible §15). It answers one question:
 
 - **Line of sight and cover come from the actual geometry.** A low wall covers you from the street, but fire from a laje above ignores it, and a roof edge hides you from anyone directly below.
 - **Night combat runs on light and sound.** Streetlights expose you, and muzzle flashes give you away. Unseen gunfire shows up as **?** markers.
-- **Downed heroes bleed out in 20 s** unless a squadmate drags them out. The dead stay dead, with an epilogue card.
+- **Downed heroes bleed out in 20 s** unless a squadmate drags them out. The dead stay dead, with a Memorial epilogue card.
 
 **Phone UX**
 
 - Tap to place.
 - A facing and reach fan for the selected squad.
 - The **Andares** slider peels floors away so you can see and place in the becos.
-- Haptics, a "reduce flashes" setting, two graphics levels, and safe-area insets. Landscape first.
+- Installable offline PWA, haptics, a "reduce flashes" setting, two graphics levels, and safe-area insets. Landscape first.
 
 **Carioca first:** every string starts in Portuguese, and English is an option in Ajustes. Hero text agrees with the hero's gender (*Baleado / Baleada*).
 
@@ -123,13 +144,14 @@ npm run dev          # http://localhost:5173. Also served on your LAN: open it o
 
 | Command | What it does |
 |---|---|
-| `npm test` | Vitest: sim rules, determinism, purity; mapgen; time of day; banter/Resenha; audio cues; AO, noise, humanoid; decor; Director Cam |
+| `npm test` | Vitest (93 tests across 13 suites): sim rules, determinism, purity; mapgen; time of day; banter/Resenha/voice; persistent heroes & perks; strategic sim (Denúncia/Carregamento/Baile); Arsenal; IndexedDB storage; audio cues; AO/noise/humanoid; strategic renderer & dive; decor; Director Cam |
 | `npm run sim:batch -- 20` | **Balance harness:** every AI attack plan vs every defense plan. Add `--map all` and/or `--tod all` |
 | `npm run typecheck` | Typechecks the app, then the sim **without DOM types** (the rules can never touch rendering) |
-| `npm run shots` | Headless screenshots of every screen at both graphics levels + draw calls (`--q --only --dsf --params --seed --settle`) |
-| `npm run build` | Production build in `dist/` |
+| `npm run shots` | Headless screenshots of every screen (`menu`, `morro`, `arsenal`, deploy, slice, closeup, battle) at both graphics levels + draw calls |
+| `npm run build` | Production build + PWA assets (`manifest.webmanifest`, `sw.js`, `icon.svg`) in `dist/` |
 
 URL options:
+- `?mode=campaign` to jump straight into *Um Morro*.
 - `?q=low` or `?q=high` for graphics.
 - `?speed=4` to fast-forward battles (testing).
 - `?map=quadra|valao` and `?tod=tarde|madrugada|manha` to pick the block and the time.
@@ -142,23 +164,29 @@ src/sim/       Pure TS, no DOM, no three.js. Deterministic 30 Hz battle sim, see
                math, so the same seed plays out the same on iOS (JavaScriptCore), Android (V8) and a Node server.
   grid.ts      cells → standable nodes, vertical nav graph, baked line-of-sight + cover table, light
   battle.ts    squads, suppression, morale, routs, postures, Gatilhos, rojões, Momentos, Reforço, Ponto,
-               time of day; per-soldier BattleStats (recorded, never read by the rules)
-  mapgen.ts    deterministic block generator (Quadra, Valão) with validation
-  strategic/   M1 strategic layer (in progress)
-src/content/   kits, heroes, maps, plans, signs; banter.ts: radio banter, the morro, the Resenha (own RNG)
-src/render/    three.js
-  world.ts     the diorama: structure, windows, lamps (glows, pools, cones), slicer caps, heightAt()
+               time of day, 11 hero perks; per-soldier BattleStats (recorded, never read by the rules)
+  heroes.ts    persistent HeroRoster: XP (no kill counts), ranks, wounds, 1-of-2 perks, Memorial epitaphs
+  mapgen.ts    deterministic block generator (all 7 sector archetypes, puxadinho, battle scars) with validation
+  strategic/   M1 strategic sim: 12-sector Morro da Ladeira Torta, 4-phase cycle, secret orders, intel/X9,
+               Denúncia, Carregamento convoys + ambush, Quadra Baile, Arsenal com História, fog-respecting AI
+src/content/   kits, heroes, maps, plans, signs, vulgos, weapons; banter.ts (radio, grief, morro, Resenha)
+src/render/    three.js (single shared WebGLRenderer)
+  stage.ts     renderer, camera, Timer, Tier Slicer, applyPreset, setStrategic(), dispose()
+  world.ts     tactical diorama: structure, windows, lamps, slicer caps, heightAt()
+  strategic.ts 3D strategic morro (8 draw calls): terraces, mini favelas, pipas, raycast pick, DiveController
   proc/        boot-time generation: noise, surface texture, AO heightfield, box Builder, the humanoid
   materials.ts procedural surfaces (onBeforeCompile), TV windows; lighting.ts presets; post.ts bloom + grade
   timeOfDay.ts Tarde / Noite / Madrugada / Manhã; decor.ts the morro's life; directorCam.ts
   units.ts     instanced humanoids posed in the vertex shader; fx.ts tracers, sparks, smoke, debris
 src/audio/     Web Audio, no files: cues.ts (pure) + engine.ts (synthesis, hillside echo, baile)
-src/ui/        menu, deploy, live battle HUD + radio, push, results, the Resenha
-src/i18n/      pt (source) + en
+src/ui/        app, campaign (Um Morro), arsenal (Gun Wall), heroesModal, memorial, storage (IndexedDB),
+               deploy, battle HUD + radio, push, results, Resenha
+src/i18n/      pt + en UI strings; voice.pt + voice.en (dark/gritty Carioca voice layered on top)
+public/        PWA offline manifest.webmanifest, sw.js, and vector icon.svg
 scripts/       batch.ts (balance), shots.mjs (screens + draw calls)
 ```
 
 ### Next (from the roadmap)
 
-- **M1 · Um Morro:** a 12-sector strategic map, Arsenal com História, Heat, and heroes with XP and wounds that carry over between battles.
+- **B10b (optional M1 expansion):** Lajeiro & Granadeiro specialist kits.
 - **M2 · Guerra:** server-authoritative multiplayer, the Hora do Baque window, real push notifications.

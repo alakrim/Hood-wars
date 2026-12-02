@@ -23,7 +23,7 @@ export const PT: Record<string, string> = {
   'menu.defend': 'DEFENDER',
   'menu.defend.sub': 'Arma o plano. Dorme. Vê no que dá.',
   'menu.settings': 'AJUSTES',
-  'menu.footer': 'M0 · Uma Laje · protótipo',
+  'menu.footer': 'M1 · Um Morro · protótipo',
   'menu.rotate': 'Gira o celular, parceiro. De lado fica melhor.',
 
   'set.title': 'Ajustes',
