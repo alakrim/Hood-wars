@@ -12,7 +12,7 @@
 | A9 | (released) | Claude | ✅ done |
 | A8 | (released; Ajustes sound row wired in A11b) | Claude | ✅ done |
 | A5 | (released) | Claude | ✅ done |
-| A6 | `src/render/fx.ts`, `src/ui/battle.ts` | Claude | 🔨 working |
+| A6 | `src/render/fx.ts`, `src/ui/battle.ts`, `src/render/world.ts`, `src/render/proc/geometry.ts` | Claude | 🔨 working |
 | A11a | (released) | Gemini | ✅ done |
 | A11b | (released) | Gemini | ✅ done |
 
