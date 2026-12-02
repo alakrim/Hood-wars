@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { Battle } from '../sim/battle';
 import { buildGrid, type Grid } from '../sim/grid';
-import type { Plan, Side } from '../sim/types';
+import type { Plan, Side, TimeOfDay } from '../sim/types';
+import { isTimeOfDay, TIME_OF_DAY_ORDER } from '../sim/types';
 import { KITS } from '../content/kits';
 import { getMap, MAP_ORDER, type MapId } from '../content/maps/index';
 import { aiAttackPlan, ATK_TEMPLATES, ATTACK_ROSTER, defensePlan, DEF_TEMPLATES } from '../content/plans';
 import { Stage, type Quality } from '../render/stage';
+import { presetFor } from '../render/timeOfDay';
+import { audio } from '../audio';
 import { getLang, setLang, t } from '../i18n';
 import { h, vibrate } from './dom';
 import { DeployScreen, type DeploySquad } from './deploy';
@@ -43,11 +46,24 @@ function loadMapId(): MapId {
   return 'uma-laje';
 }
 
+function loadTod(): TimeOfDay {
+  const fromUrl = new URLSearchParams(location.search).get('tod');
+  if (isTimeOfDay(fromUrl)) return fromUrl;
+  try {
+    const saved = localStorage.getItem('vulgo.tod');
+    if (isTimeOfDay(saved)) return saved;
+  } catch {
+    /* ignore */
+  }
+  return 'noite';
+}
+
 const rand = () => Math.floor(Math.random() * 1e9);
 const pickOne = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
 
 export class App {
   mapId: MapId;
+  tod: TimeOfDay;
   grid: Grid;
   stage: Stage;
   readonly ui: HTMLElement;
@@ -60,9 +76,12 @@ export class App {
     this.settings = loadSettings();
     setLang(getLang());
     this.mapId = loadMapId();
+    this.tod = loadTod();
     this.grid = buildGrid(getMap(this.mapId));
     this.stage = new Stage(stageEl, this.grid, this.settings.quality);
     this.stage.fx.intensity = this.settings.flashes ? 0.35 : 1;
+    this.stage.applyPreset(presetFor(this.tod));
+    this.stage.world.setView({ tod: this.tod });
     this.listenTaps(stageEl);
     this.menu();
   }
@@ -74,14 +93,23 @@ export class App {
     this.mapId = next;
     try { localStorage.setItem('vulgo.map', next); } catch { /* ignore */ }
     this.clear();
-    this.stage.renderer.setAnimationLoop(null);
-    this.stage.controls.dispose();
-    this.stage.renderer.dispose();
+    this.stage.dispose();
     this.stageEl.innerHTML = '';
     this.grid = buildGrid(getMap(next));
     this.stage = new Stage(this.stageEl, this.grid, this.settings.quality);
     this.stage.fx.intensity = this.settings.flashes ? 0.35 : 1;
+    this.stage.applyPreset(presetFor(this.tod));
+    this.stage.world.setView({ tod: this.tod });
     this.menu();
+  }
+
+  /** Switch time of day immediately (lighting, sky, fog, lamps, windows, decor, next battle). */
+  setTod(tod: TimeOfDay): void {
+    if (tod === this.tod) return;
+    this.tod = tod;
+    try { localStorage.setItem('vulgo.tod', tod); } catch { /* ignore */ }
+    this.stage.applyPreset(presetFor(tod));
+    this.stage.world.setView({ tod });
   }
 
   private listenTaps(el: HTMLElement): void {
@@ -136,20 +164,36 @@ export class App {
     this.clear();
     this.camera('menu');
     this.stage.world.setBarricades([]);
-    this.stage.world.setView({ phase: 'deploy', battle: null, owner: 'def' });
+    this.stage.world.setView({ phase: 'deploy', tod: this.tod, battle: null, owner: 'def' });
     this.previewMenuBattle();
     const mapPick = h('div', { class: 'map-pick', role: 'group', 'aria-label': t('menu.map') },
       ...MAP_ORDER.map((id) => h('button', {
         class: id === this.mapId ? 'on' : '',
         onclick: () => this.setMap(id),
       }, t(`map.${id}`))));
+    const todDesc = h('div', { class: 'tod-desc' }, t(`tod.${this.tod}.d`));
+    const todBtns = TIME_OF_DAY_ORDER.map((tod) => {
+      const btn = h('button', {
+        class: tod === this.tod ? 'on' : '',
+        'data-tod': tod,
+        onclick: () => {
+          this.setTod(tod);
+          for (const b of todBtns) b.classList.toggle('on', b.dataset.tod === tod);
+          todDesc.textContent = t(`tod.${tod}.d`);
+        },
+      }, t(`tod.${tod}`));
+      return btn;
+    });
+    const todPick = h('div', { class: 'tod-pick', role: 'group', 'aria-label': t('menu.tod') }, ...todBtns);
     const el = h('div', { class: 'menu' },
       h('div', { class: 'brand' },
         h('div', { class: 'greet' }, t('menu.greeting')),
         h('h1', {}, 'VULGO'),
         h('div', { class: 'place' }, t('menu.place', { place: t(`map.${this.mapId}`) })),
         mapPick,
-        h('div', { class: 'map-desc' }, t(`map.${this.mapId}.d`))),
+        h('div', { class: 'map-desc' }, t(`map.${this.mapId}.d`)),
+        todPick,
+        todDesc),
       h('div', { class: 'actions' },
         h('button', { class: 'big', onclick: () => this.attack() }, h('b', {}, t('menu.attack')), h('span', {}, t('menu.attack.sub'))),
         h('button', { class: 'big def', onclick: () => this.defend() }, h('b', {}, t('menu.defend')), h('span', {}, t('menu.defend.sub'))),
@@ -162,7 +206,7 @@ export class App {
 
   /** Behind the menu: a defense standing guard on the morro. */
   private previewMenuBattle(): void {
-    const b = new Battle({ grid: this.grid, kits: KITS, atk: { side: 'atk', squads: [] }, def: defensePlan(this.grid, 'defesaElastica'), seed: 3, preview: true });
+    const b = new Battle({ grid: this.grid, kits: KITS, atk: { side: 'atk', squads: [] }, def: defensePlan(this.grid, 'defesaElastica'), seed: 3, tod: this.tod, preview: true });
     this.stage.world.setBarricades(b.barricades);
     const unhook = this.stage.onFrame((_dt, time) => this.stage.units.sync(b, 0, null, time));
     this.current = { destroy: unhook };
@@ -179,10 +223,30 @@ export class App {
     const save = () => {
       try { localStorage.setItem('vulgo.settings', JSON.stringify(this.settings)); } catch { /* ignore */ }
     };
+    const volSlider = h('input', {
+      type: 'range', min: '0', max: '100', step: '5',
+      value: String(Math.round(audio.prefs.volume * 100)),
+      'aria-label': t('set.sound'),
+    }) as HTMLInputElement;
+    volSlider.addEventListener('input', () => {
+      const v = Number(volSlider.value) / 100;
+      audio.setVolume(v);
+      if (v > 0 && audio.prefs.muted) {
+        audio.setMuted(false);
+        modal.remove();
+        this.settingsModal();
+      }
+    });
+    const soundRow = h('div', { class: 'row' },
+      h('span', {}, t('set.sound')),
+      h('div', { class: 'vol-ctrl' },
+        volSlider,
+        seg([['0', t('set.on')], ['1', t('set.mute')]], audio.prefs.muted ? '1' : '0', (v) => audio.setMuted(v === '1'))));
     const modal = h('div', { class: 'modal', onclick: (e: Event) => { if (e.target === modal) { modal.remove(); this.menu(); } } },
       h('div', { class: 'card' },
         h('h2', {}, t('set.title')),
         h('div', { class: 'row' }, h('span', {}, t('set.lang')), seg([['pt', 'Português (Carioca)'], ['en', 'English']], getLang(), (v) => setLang(v as 'pt' | 'en'))),
+        soundRow,
         h('div', { class: 'row' }, h('span', {}, t('set.quality')), seg([['low', t('set.quality.low')], ['high', t('set.quality.high')]], this.settings.quality, (v) => { this.settings.quality = v as Quality; save(); })),
         h('div', { class: 'row' }, h('span', {}, t('set.flashes')), seg([['1', t('set.on')], ['0', t('set.off')]], this.settings.flashes ? '1' : '0', (v) => {
           this.settings.flashes = v === '1';
@@ -258,7 +322,7 @@ export class App {
   // ------------------------------------------------------------------ the fight
 
   private fight(atk: Plan, def: Plan, side: Side, live: boolean, enemyTpl: string, again: () => void, refacing = 0): void {
-    const battle = new Battle({ grid: this.grid, kits: KITS, atk, def, seed: rand(), live: { [side]: live } });
+    const battle = new Battle({ grid: this.grid, kits: KITS, atk, def, seed: rand(), tod: this.tod, live: { [side]: live } });
     this.ui.innerHTML = '';
     this.current = new BattleScreen(this, {
       battle, side, live, replay: !live, refacing,

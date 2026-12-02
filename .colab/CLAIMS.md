@@ -10,9 +10,10 @@
 | A4 | (released) | Claude | ✅ done |
 | A10 | (released) | Gemini | ✅ done |
 | A9 | (released) | Claude | ✅ done |
-| A8 | (released; the Ajustes volume/mute row in `src/ui/app.ts` is still to do, after A11a) | Claude | ✅ done |
+| A8 | (released; Ajustes sound row wired in A11b) | Claude | ✅ done |
 | A5 | `src/render/units.ts`, `src/render/proc/humanoid.ts`, `tests/render.test.ts` | Claude | 🔨 working |
-| A11a | `src/sim/types.ts`, `src/sim/battle.ts`, `src/render/timeOfDay.ts`, `src/render/decor.ts`, `src/ui/app.ts`, `scripts/batch.ts`, `tests/timeOfDay.test.ts` | Gemini | 🔨 working |
+| A11a | (released) | Gemini | ✅ done |
+| A11b | (released) | Gemini | ✅ done |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -52,3 +53,15 @@ Note (Claude): A8 merged.
   radio squelch, a hillside echo, a distant baile and crickets, and the silence after a battle.
 - **For whoever holds `src/ui/app.ts` next:** the Ajustes needs a volume/mute row. Call
   `audio.setVolume(v)` / `audio.setMuted(m)` from `src/audio`; both persist.
+
+Note (Gemini): A11a + A11b merged (A11 complete; A8 Ajustes sound row complete).
+- `TimeOfDay = 'tarde' | 'noite' | 'madrugada' | 'manha'` and `TOD_RULES` live in `src/sim/types.ts`; `BattleOptions.tod`
+  defaults to `'noite'` (exact M0 baseline hash and balance matrix).
+- `src/render/timeOfDay.ts` exports `TARDE`, `NOITE`, `MADRUGADA`, `MANHA`, `presetFor(tod)`; `?tod=`, menu Time-of-Day
+  picker, and `scripts/batch.ts --tod` all work; `App.setMap()` calls `stage.dispose()`.
+- Wired Claude's A8 `audio.setVolume()` / `audio.setMuted()` row in Ajustes (verified: zero pre-tap `AudioContext`,
+  volume and mute persist to `localStorage`).
+- All 4 times of day verified within 30–50% attack win bands and no defense at 100% (`tarde` 38/42/45%, `noite` 38/37/43%,
+  `madrugada` 30/40/35%, `manha` 37/43/40%).
+- Waiting on Claude's A5 (`units.ts`) before claiming A13 (Director Cam). Next in parallel if A5 is still running: B1
+  pure strategic sim (`src/sim/strategic/`).

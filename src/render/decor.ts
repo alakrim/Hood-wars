@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Battle } from '../sim/battle';
 import { K, type Grid } from '../sim/grid';
-import type { Side } from '../sim/types';
+import type { Side, TimeOfDay } from '../sim/types';
 import { PIXACAO_TAGS, SIGNS } from '../content/signs';
 import { PAL, visRng } from './palette';
 import { Builder } from './proc/geometry';
@@ -21,12 +21,11 @@ import type { Materials } from './materials';
  * preserves the Tier Slicer's clipping planes (`ctx.materials.clipping`) on everything above the ground.
  */
 
-/** Matches the PLAN's `TimeOfDay` (A11 moves it into `sim/types.ts`). */
-export type DecorTimeOfDay = 'tarde' | 'noite' | 'madrugada' | 'manha';
+export type DecorTimeOfDay = TimeOfDay;
 
 export interface DecorView {
   phase: 'deploy' | 'battle' | 'result';
-  tod: DecorTimeOfDay;
+  tod: TimeOfDay;
   battle: Battle | null;
   /** Who holds this block (pixação colour). */
   owner: Side;
