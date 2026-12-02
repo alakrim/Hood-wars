@@ -39,6 +39,10 @@ button:disabled { opacity: 0.35; cursor: default; }
 .menu .greet { font-family: var(--display); font-weight: 600; letter-spacing: 0.04em; color: var(--sodium); font-size: clamp(16px, 3.2vh, 24px); }
 .menu h1 { font-family: var(--display); font-weight: 800; font-size: clamp(64px, 19vh, 150px); line-height: 0.85; margin: 4px 0 6px; letter-spacing: 0.02em; text-shadow: 0 4px 30px rgba(0,0,0,0.6); }
 .menu .place { color: var(--muted); font-size: clamp(12px, 2.4vh, 15px); letter-spacing: 0.03em; }
+.menu .map-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.menu .map-pick button { background: var(--panel); border: 1px solid var(--line); border-radius: 3px; padding: 5px 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); }
+.menu .map-pick button.on { border-color: var(--sodium); color: var(--sodium); background: rgba(40, 28, 10, 0.85); }
+.menu .map-desc { color: var(--muted); font-size: 12px; margin-top: 5px; max-width: 340px; }
 .menu .actions { display: flex; flex-direction: column; gap: 10px; min-width: min(280px, 38vw); }
 .menu .big { text-align: left; padding: 12px 18px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--sodium); border-radius: 4px; }
 .menu .big b { display: block; font-size: clamp(24px, 6vh, 38px); font-weight: 800; letter-spacing: 0.04em; }

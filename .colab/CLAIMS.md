@@ -2,7 +2,7 @@
 
 | Task | Files / folders | Who | Status |
 |------|-----------------|-----|--------|
-| A12 | `src/sim/mapgen.ts`, `src/sim/index.ts`, `src/content/maps/`, `src/content/plans.ts`, `scripts/batch.ts`, `src/ui/app.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/mapgen.test.ts` | Gemini | 🔨 working |
+| A12 | (released) | Gemini | ✅ done |
 | A0 | (released) | Claude | ✅ done |
 | A1 | (released) | Claude | ✅ done |
 | A2+A3 | `src/render/proc/textures.ts`, `src/render/proc/ao.ts`, `src/render/materials.ts`, `src/render/world.ts`, `tests/render.test.ts`, `package.json`, `package-lock.json` | Claude | 🔨 working |
