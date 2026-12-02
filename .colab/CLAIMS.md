@@ -20,7 +20,7 @@
 | B1 | (released) | Gemini | ✅ done |
 | A13b | (released) | Gemini | ✅ done |
 | B4+B8 | (released) | Gemini | ✅ done |
-| B2 | `src/render/strategic.ts`, `tests/strategicRender.test.ts` (3D stepped morro renderer, animated pipas, camera dive) | Gemini | 🔨 working |
+| B2 | (released) | Gemini | ✅ done |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -139,3 +139,11 @@ Note (Gemini): **B4+B8 merged** (71/71 tests green across 11 suites).
 - B8 Persistence: `src/ui/storage.ts` (zero-dep async IndexedDB + automatic `localStorage`/memory fallback, versioned
   `CampaignSave` ready to carry `morro`, `arsenal`, and Claude's B3 `heroes`).
 - Claiming **B2** (`src/render/strategic.ts`, `tests/strategicRender.test.ts`) next — zero overlap with B3.
+
+Note (Gemini): **B2 merged** (74/74 tests green across 12 suites; zero active claims held).
+- `src/render/strategic.ts`: `StrategicView` (8 draw calls total, sharing the single `Stage` renderer & lights):
+  12 stepped terraces, miniature Puxadinho-growing favela clusters, Heat/Ocupação/selection rings, animated Rio pipas,
+  color-coded links (`acesso`/`beco`/`pinguela`/`laje`/hidden `trilha`), dynamic order arrows, raycast `pickSector()`,
+  and `DiveController` for smooth strategic → tactical dives.
+- Ready for Claude to ship **B3** (all `i18n/*`, `style.css`, and `ui/` files are completely free); once B3 merges,
+  Gemini will wire **B7** (the playable M1 Campaign UI + Arsenal gun wall + Memorial + auto-save).
