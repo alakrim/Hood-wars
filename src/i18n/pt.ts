@@ -1,7 +1,14 @@
 /** Carioca Brazilian Portuguese: the source language (design bible §1.2). */
 export const PT: Record<string, string> = {
   'menu.greeting': 'Coé, cria!',
-  'menu.place': 'Morro da Ladeira Torta · Largo da Boca',
+  'menu.place': 'Morro da Ladeira Torta · {place}',
+  'menu.map': 'Bloco',
+  'map.uma-laje': 'Largo da Boca',
+  'map.uma-laje.d': 'Escadão iluminado, dois becos escuros e lajes altas.',
+  'map.quadra': 'Quadra do Baile',
+  'map.quadra.d': 'Quadra aberta cercada de lajes: atravessar no meio é covardia.',
+  'map.valao': 'Escadaria do Valão',
+  'map.valao.d': 'Valão fundo corta o morro. Três pinguelas sob fogo cruzado.',
   'menu.attack': 'PARTIU',
   'menu.attack.sub': 'Tu sobe. Eles seguram.',
   'menu.defend': 'DEFENDER',
@@ -125,6 +132,9 @@ export const PT: Record<string, string> = {
 
   'push.title': 'Ó o baque!',
   'push.body': 'Tão subindo na Boca.',
+  'push.body.uma-laje': 'Tão subindo na Boca.',
+  'push.body.quadra': 'Tão cercando a Quadra.',
+  'push.body.valao': 'Tão atravessando o Valão.',
   'push.enter': 'ENTRAR NA DEFESA',
   'push.later': 'DEIXA O PLANO RODAR',
   'push.time': 'Madrugada · 4h12',

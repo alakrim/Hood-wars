@@ -3,7 +3,7 @@ import { Battle } from '../sim/battle';
 import { buildGrid, type Grid } from '../sim/grid';
 import type { Plan, Side } from '../sim/types';
 import { KITS } from '../content/kits';
-import { UMA_LAJE } from '../content/maps/umaLaje';
+import { getMap, MAP_ORDER, type MapId } from '../content/maps/index';
 import { aiAttackPlan, ATK_TEMPLATES, ATTACK_ROSTER, defensePlan, DEF_TEMPLATES } from '../content/plans';
 import { Stage, type Quality } from '../render/stage';
 import { getLang, setLang, t } from '../i18n';
@@ -31,25 +31,56 @@ function loadSettings(): Settings {
   return s;
 }
 
+function loadMapId(): MapId {
+  const fromUrl = new URLSearchParams(location.search).get('map');
+  if (fromUrl) return getMap(fromUrl).id as MapId;
+  try {
+    const saved = localStorage.getItem('vulgo.map');
+    if (saved) return getMap(saved).id as MapId;
+  } catch {
+    /* ignore */
+  }
+  return 'uma-laje';
+}
+
 const rand = () => Math.floor(Math.random() * 1e9);
 const pickOne = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
 
 export class App {
-  readonly grid: Grid;
-  readonly stage: Stage;
+  mapId: MapId;
+  grid: Grid;
+  stage: Stage;
   readonly ui: HTMLElement;
   settings: Settings;
   onTap: ((x: number, y: number) => void) | null = null;
   private current: { destroy(): void } | null = null;
 
-  constructor(stageEl: HTMLElement, ui: HTMLElement) {
+  constructor(private stageEl: HTMLElement, ui: HTMLElement) {
     this.ui = ui;
     this.settings = loadSettings();
     setLang(getLang());
-    this.grid = buildGrid(UMA_LAJE);
+    this.mapId = loadMapId();
+    this.grid = buildGrid(getMap(this.mapId));
     this.stage = new Stage(stageEl, this.grid, this.settings.quality);
     this.stage.fx.intensity = this.settings.flashes ? 0.35 : 1;
     this.listenTaps(stageEl);
+    this.menu();
+  }
+
+  /** Switch playable block without creating a second live WebGL context. */
+  setMap(id: MapId): void {
+    const next = getMap(id).id as MapId;
+    if (next === this.mapId) return;
+    this.mapId = next;
+    try { localStorage.setItem('vulgo.map', next); } catch { /* ignore */ }
+    this.clear();
+    this.stage.renderer.setAnimationLoop(null);
+    this.stage.controls.dispose();
+    this.stage.renderer.dispose();
+    this.stageEl.innerHTML = '';
+    this.grid = buildGrid(getMap(next));
+    this.stage = new Stage(this.stageEl, this.grid, this.settings.quality);
+    this.stage.fx.intensity = this.settings.flashes ? 0.35 : 1;
     this.menu();
   }
 
@@ -106,11 +137,18 @@ export class App {
     this.camera('menu');
     this.stage.world.setBarricades([]);
     this.previewMenuBattle();
+    const mapPick = h('div', { class: 'map-pick', role: 'group', 'aria-label': t('menu.map') },
+      ...MAP_ORDER.map((id) => h('button', {
+        class: id === this.mapId ? 'on' : '',
+        onclick: () => this.setMap(id),
+      }, t(`map.${id}`))));
     const el = h('div', { class: 'menu' },
       h('div', { class: 'brand' },
         h('div', { class: 'greet' }, t('menu.greeting')),
         h('h1', {}, 'VULGO'),
-        h('div', { class: 'place' }, t('menu.place'))),
+        h('div', { class: 'place' }, t('menu.place', { place: t(`map.${this.mapId}`) })),
+        mapPick,
+        h('div', { class: 'map-desc' }, t(`map.${this.mapId}.d`))),
       h('div', { class: 'actions' },
         h('button', { class: 'big', onclick: () => this.attack() }, h('b', {}, t('menu.attack')), h('span', {}, t('menu.attack.sub'))),
         h('button', { class: 'big def', onclick: () => this.defend() }, h('b', {}, t('menu.defend')), h('span', {}, t('menu.defend.sub'))),
@@ -198,7 +236,7 @@ export class App {
     const push = h('div', { class: 'push' },
       h('div', { class: 'app' }, h('i', {}, 'V'), 'VULGO · agora'),
       h('h4', {}, `📻 ${t('push.title')}`),
-      h('p', {}, t('push.body')),
+      h('p', {}, t(`push.body.${this.mapId}`)),
       h('div', { class: 'row2' },
         h('button', { onclick: () => go(false) }, t('push.later')),
         h('button', { class: 'primary', onclick: () => go(true) }, t('push.enter'))));
