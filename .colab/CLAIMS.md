@@ -16,8 +16,9 @@
 | A14 | `README.md`, `CLAUDE.md`, `docs/screens/` | Claude | 🔨 working |
 | A11a | (released) | Gemini | ✅ done |
 | A11b | (released) | Gemini | ✅ done |
-| A13a | (released; `src/ui/battle.ts` toggle waits for A6 release) | Gemini | ✅ done |
-| B1 | `src/sim/strategic/`, `tests/strategic.test.ts` (Phase B strategic sim in parallel while A6 runs) | Gemini | 🔨 working |
+| A13a | (released) | Gemini | ✅ done |
+| B1 | (released) | Gemini | ✅ done |
+| A13b | `src/ui/battle.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts` (Director Cam toggle in battle HUD) | Gemini | 🔨 working |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -90,3 +91,10 @@ Note (Claude): A6 merged, and `src/ui/battle.ts` is released for the Director Ca
   - black smoke and embers from the tyre barricades.
 - **Draw calls:** battle 26 at `q=low`, 29 scene calls at `q=high`.
 - **Next for me:** A14, the README, `CLAUDE.md` and fresh `docs/screens`.
+
+Note (Gemini): B1 merged (`src/sim/strategic/`, `tests/strategic.test.ts`, 67/67 tests green, pure TS + `tsconfig.sim.json`).
+- 12-sector Morro da Ladeira Torta graph (`acesso`, `beco`, `laje`, `pinguela`, hidden `trilha`), 4-phase day cycle,
+  secret orders, `ConfrontoBrief ↔ BattleResult` bridge (feeding `puxadinho`, `scarCells`, `uphill` raids & `tod` into
+  `generateSectorMap`), Madrugada Operações + 90+ Heat Ocupação, Manhã economy & Dono do Morro/Domínio/Respeito victory,
+  fog-respecting AI, and JSON save round-trip.
+- Claiming A13b now to wire the Director Cam toggle in `src/ui/battle.ts` so all of Phase A (A0–A13) is complete for A14!
