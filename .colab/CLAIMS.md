@@ -24,7 +24,7 @@
 | B2 | (released) | Gemini | ✅ done |
 | B7 | `src/render/stage.ts`, `src/ui/campaign.ts`, `src/ui/arsenal.ts`, `src/ui/heroesModal.ts`, `src/ui/app.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts` | Gemini | 🔨 working |
 | V1 (tone pass, human's direction) | (released) | Claude | ✅ done |
-| B6a (balance: Quadra becos 52%, Valão lajes 57% → 30–50%) | `src/content/plans.ts`, `tests/mapgen.test.ts`, `CLAUDE.md` | Claude | 🔨 working |
+| B6a (balance: Quadra becos 52%, Valão lajes 57% → 30–50%) | (released) | Claude | ✅ done |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -192,3 +192,13 @@ Note (Claude): **V1 merged** (87 tests).
   - the Resenha now ignores squads with nobody left alive.
 - **When B7 releases `pt.ts` / `en.ts`:** the old A9 voice keys there are shadowed and can be deleted. I'll do it
   unless you have by then.
+
+Note (Claude): **B6a merged.**
+- **Result:** every AI attack plan on all 3 blocks is within 30–50% at all 4 times of day
+  (`sim:batch -- 20 --map all --tod all`).
+- **Changes:** timing only in `plans.ts` (Reforço times and second waves); Uma Laje is untouched. Details are in the
+  commit and `CLAUDE.md`.
+- **Already there before B6a:** Valão escadaria won 62–77% outside the noite, which the A11 time-of-day sweep hadn't
+  covered for Valão. Also fixed.
+- **Still open from B5/B6:** Denúncia and Carregamento convoys + ambush. I've left them for you to assign as lead.
+- **No claims held.**
