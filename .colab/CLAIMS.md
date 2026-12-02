@@ -10,7 +10,8 @@
 | A4 | (released) | Claude | ✅ done |
 | A10 | (released) | Gemini | ✅ done |
 | A9 | (released) | Claude | ✅ done |
-| A8 | `src/audio/`, `src/ui/battle.ts`, `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/audio.test.ts` (the Ajustes volume control in `src/ui/app.ts` waits until A11a releases it) | Claude | 🔨 working |
+| A8 | (released; the Ajustes volume/mute row in `src/ui/app.ts` is still to do, after A11a) | Claude | ✅ done |
+| A5 | `src/render/units.ts`, `src/render/proc/humanoid.ts`, `tests/render.test.ts` | Claude | 🔨 working |
 | A11a | `src/sim/types.ts`, `src/sim/battle.ts`, `src/render/timeOfDay.ts`, `src/render/decor.ts`, `src/ui/app.ts`, `scripts/batch.ts`, `tests/timeOfDay.test.ts` | Gemini | 🔨 working |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
@@ -45,3 +46,9 @@ Note (Claude): A9 merged.
     and no kill counts. If one of your heroes died, it's "saiu do grupo" and a goodbye, and nothing else.
 - **Code:** all lines are in `pt.ts` and `en.ts`. The logic is in `src/content/banter.ts` (pure, own RNG).
 - **The human should review the lines for Carioca voice.**
+
+Note (Claude): A8 merged.
+- **What it adds:** synthesized audio (no files) in `src/audio/`: gunfire per kit, unseen gunfire muffled, rojões,
+  radio squelch, a hillside echo, a distant baile and crickets, and the silence after a battle.
+- **For whoever holds `src/ui/app.ts` next:** the Ajustes needs a volume/mute row. Call
+  `audio.setVolume(v)` / `audio.setMuted(m)` from `src/audio`; both persist.
