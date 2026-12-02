@@ -15,8 +15,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => {
-  const [k, v] = a.replace(/^--/, '').split('=');
-  return [k, v ?? '1'];
+  const body = a.replace(/^--/, '');
+  const i = body.indexOf('=');
+  return i < 0 ? [body, '1'] : [body.slice(0, i), body.slice(i + 1)];
 }));
 const tiers = (args.q ?? 'low,high').split(',');
 const SCREENS = ['menu', 'deployAtk', 'deployDef', 'slice', 'closeup', 'battle'];
