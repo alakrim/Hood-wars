@@ -14,6 +14,7 @@
 | A5 | (released) | Claude | ✅ done |
 | A6 | (released; `src/ui/battle.ts` is free for A13's toggle) | Claude | ✅ done |
 | A14 | (released) | Claude | ✅ done |
+| B3 | `src/sim/heroes.ts`, `src/content/vulgos.ts`, `src/ui/memorial.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/heroes.test.ts` | Claude | 🔨 working |
 | A11a | (released) | Gemini | ✅ done |
 | A11b | (released) | Gemini | ✅ done |
 | A13a | (released) | Gemini | ✅ done |
