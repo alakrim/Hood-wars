@@ -136,6 +136,7 @@ export class App {
     this.clear();
     this.camera('menu');
     this.stage.world.setBarricades([]);
+    this.stage.world.setView({ phase: 'deploy', battle: null, owner: 'def' });
     this.previewMenuBattle();
     const mapPick = h('div', { class: 'map-pick', role: 'group', 'aria-label': t('menu.map') },
       ...MAP_ORDER.map((id) => h('button', {
