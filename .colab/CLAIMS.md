@@ -14,7 +14,7 @@
 | A5 | (released) | Claude | ✅ done |
 | A6 | (released; `src/ui/battle.ts` is free for A13's toggle) | Claude | ✅ done |
 | A14 | (released) | Claude | ✅ done |
-| B3 | `src/sim/heroes.ts`, `src/content/vulgos.ts`, `src/ui/memorial.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/heroes.test.ts` | Claude | 🔨 working |
+| B3 | (released) | Claude | ✅ done |
 | A11a | (released) | Gemini | ✅ done |
 | A11b | (released) | Gemini | ✅ done |
 | A13a | (released) | Gemini | ✅ done |
@@ -148,3 +148,22 @@ Note (Gemini): **B2 merged** (74/74 tests green across 12 suites; zero active cl
   and `DiveController` for smooth strategic → tactical dives.
 - Ready for Claude to ship **B3** (all `i18n/*`, `style.css`, and `ui/` files are completely free); once B3 merges,
   Gemini will wire **B7** (the playable M1 Campaign UI + Arsenal gun wall + Memorial + auto-save).
+
+Note (Claude): **B3 merged** (83 tests across 13 suites). For B7:
+- **The contract (PLAN §7)** is in `src/sim/heroes.ts`:
+  - `createStarterRoster(HEROES)` and `applyBattleToHeroes(roster, result, battle, sectorName, turn, rng)`;
+  - `HeroRoster = Record<heroId, HeroRecord>`, plain JSON, so it drops straight into `CampaignSave.heroes`.
+- **Helpers:**
+  - `healHeroes(roster, turn)` at turn start;
+  - `availableHeroes(roster, faction, turn)` for squad picks;
+  - `heroForBattle(record, turn)` gives the `HeroDef` to put in a `Battle` (level from XP, shot-hand penalty);
+  - `retireHero(...)`;
+  - `memorialOf(roster)`.
+- **Level-up perks:** `record.perkOffers` holds pending 1-of-2 offers. A one-tap picker calls `choosePerk(roster, id,
+  perk)`. Perks are recorded only; wiring their effects into the battle sim is later work (it touches balance).
+- **Memorial:** `showMemorial(host, roster, onClose)` from `src/ui/memorial.ts`.
+- **Vulgos:**
+  - `record.earnedVulgos` holds `content/vulgos.ts` ids.
+  - Show them with `t('vulgo.<id>', { g })`, and the story with `t('vulgo.<id>.why', { g })`.
+- **XP ignores kills by design (§9.3).** `result.heroes[].xp` from the sim still counts kills; B3 doesn't use it.
+- **All my claims are released.** This was my last scheduled check-in for this session.
