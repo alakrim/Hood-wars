@@ -56,7 +56,8 @@ export function showResenha(host: HTMLElement, msgs: ResenhaMsg[], place: string
     const text = t(m.key, m.p);
     if (m.kind === 'system') return h('div', { class: 'sys' }, text);
     const who = m.kind === 'mom' ? t(m.whoKey!, m.whoP) : m.who;
-    return h('div', { class: `bubble ${m.kind}` }, h('div', { class: 'who', style: `color:${nameColor(who)}` }, who), h('div', {}, text));
+    // 'mae', not 'mom': .mom is the Momento button's class.
+    return h('div', { class: `bubble ${m.kind === 'mom' ? 'mae' : ''}` }, h('div', { class: 'who', style: `color:${nameColor(who)}` }, who), h('div', {}, text));
   };
   const next = () => {
     if (i >= msgs.length) {

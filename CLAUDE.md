@@ -9,7 +9,8 @@ The tone is heavy and realistic. The game is **Carioca Brazilian Portuguese firs
 - **Design bible:** `docs/GAME_DESIGN.md` (v0.4). Decisions so far are in §17. Read the relevant section before
   designing anything new.
 - **Run guide and code map:** `README.md`.
-- **Status:** M0 · *Uma Laje* (one block, attack and defense vs AI) is playable. Next is **M1 · Um Morro** (see
+- **Status:** M0 · *Uma Laje* is playable, and **Phase A · Glow-up** is done. Phase A was built with Gemini through
+  `COLLAB.md`; the plan and history are in `.colab/`, and Gemini leads. Next is **Phase B = M1 · Um Morro** (see
   "Where we left off").
 
 ## Commands
@@ -20,7 +21,8 @@ The tone is heavy and realistic. The game is **Carioca Brazilian Portuguese firs
 | `npm run dev` | Vite dev server on :5173 (`--host`, so phones on the LAN can open it) |
 | `npm test` | Vitest: sim rules, cover, determinism, purity (~2 s) |
 | `npm run typecheck` | App tsconfig, then `tsconfig.sim.json`, which has **no DOM lib** |
-| `npm run sim:batch -- 20` | Balance harness: 3 AI attack plans × 3 defense plans × N seeds (~45 ms/battle) |
+| `npm run sim:batch -- 20` | Balance harness: 3 AI attack plans × 3 defense plans × N seeds (~40 ms/battle). `--map all`, `--tod all` |
+| `npm run shots` | Headless screenshots of every screen at both tiers into `shots/`, with draw calls and boot timings. Seeded, so before/after diffs are exact |
 | `npm run build` | Typecheck + production build to `dist/` |
 
 Before committing: `npm run typecheck && npm test`. If you touched kits, combat numbers, the map or plans, also run
@@ -52,9 +54,18 @@ Before committing: `npm run typecheck && npm test`. If you touched kits, combat 
    - Everything fictional: no real faction, favela, person or police-unit names.
    - Residents are never targets. Collateral is shown through lit windows and Comunidade.
    - Weight comes from consequence (named heroes, permadeath, epilogues), never gore or kill-feed glamour.
-6. **Don't use `npx playwright install`.** Chromium is preinstalled; `require('playwright')` works as is.
+6. **Don't use `npx playwright install`.** Chromium is preinstalled; `require('playwright')` works as is. From ESM
+   (`scripts/*.mjs`), load it through `createRequire`.
+7. **Render, audio and banter rules** (PLAN §3):
+   - **No external media.** No image, model, audio or new font files. Generate it in code at boot.
+   - **Cosmetic randomness never touches `battle.rng`.** Use `visRng`, `BanterRng` or `Math.random` outside the sim.
+   - **Decor never suggests cover the sim doesn't have.**
+   - **Two tiers.** `q=low` has no composer and no shadows. Keep `clippingPlanes` on custom materials so the Tier
+     Slicer works.
+   - **Budget:** under 40 scene draw calls in battle at `q=high` (`?perf=1` or `npm run shots`).
+   - **No kill counts** in banter or the Resenha, and **no blood** in the FX.
 
-## Architecture (M0)
+## Architecture
 
 ```
 src/sim/grid.ts      ASCII map → cells, standable nodes (ground, lajes, tank tops), vertical nav graph
@@ -62,16 +73,23 @@ src/sim/grid.ts      ASCII map → cells, standable nodes (ground, lajes, tank t
                      1 partial = head only / in cover, 2 clear), light, zones. Map legend is at the top of the file.
 src/sim/path.ts      A* + slot picking
 src/sim/battle.ts    Battle: squads, suppression, morale/rout (Segura! rallies), spotting (cones, olheiro 360°,
-                     light, muzzle flash), danger map (Flanquear hunts guns via the dark), postures, Gatilhos,
-                     rojão calls, Momentos, Reforço, downed heroes (20 s bleed-out / dragged out), Ponto + 90 s
-                     + 15 s overtime, events, result. Offline sides run `plan.schedule`; live sides don't.
-src/content/         kits.ts (balance numbers), heroes.ts, maps/umaLaje.ts, plans.ts (3 defense + 3 AI attack
-                     templates, ATTACK_ROSTER)
-src/render/          stage.ts (renderer, camera, OrbitControls, Tier Slicer via clipping plane, picking tiles,
-                     facing fan), world.ts (merged night diorama + background), units.ts (instanced soldiers),
-                     fx.ts (tracers, flashes, rojões)
-src/ui/              app.ts (menu, settings, attack/defense flows, night + push), deploy.ts (Plano screen with
-                     live intel preview), battle.ts (live HUD, radio, events → FX), labels.ts, result.ts
+                     light × time of day, muzzle flash), danger map, postures, Gatilhos, rojão calls, Momentos,
+                     Reforço, downed heroes (20 s bleed-out / dragged out), Ponto + 90 s + 15 s overtime, events,
+                     result. `battle.stats` / `result.stats`: per-soldier tallies, written by the sim, never read.
+src/sim/mapgen.ts    Deterministic block generator (Quadra, Valão) with validation. sim/strategic/: M1 (Gemini, B1).
+src/content/         kits.ts, heroes.ts, maps/, plans.ts, signs.ts; banter.ts: lull banter, the morro reacting,
+                     resenha() (pure, own seeded RNG, i18n keys out)
+src/render/          stage.ts (renderer, camera, Timer, Tier Slicer, applyPreset, dispose), world.ts (the diorama,
+                     lamps batched, section caps, heightAt), proc/ (noise, surfaceTexture, ao Heightfield, box
+                     Builder with SURF ids + AO + hidden-face culling, humanoid), materials.ts (surfaces via
+                     onBeforeCompile, TV windows), lighting.ts (LightPreset, NOITE), timeOfDay.ts (4 presets),
+                     post.ts (q=high: bloom → OutputPass → grade), decor.ts (Gemini), directorCam.ts (Gemini),
+                     units.ts (instanced humanoids posed in the vertex shader + rings: 2 draws), fx.ts (tracers,
+                     sparks, smoke/dust/chips/brass, barricade smoke), perf.ts (?perf=1)
+src/audio/           cues.ts (pure: event → gain/pan/low-pass/wet) + engine.ts (Web Audio synthesis, no files;
+                     the context is created only inside a tap)
+src/ui/              app.ts (menu with block + time pickers, Ajustes incl. sound, flows), deploy.ts, battle.ts
+                     (HUD, radio + banter, audio + FX hooks, Director Cam toggle), labels.ts, result.ts, resenha.ts
 ```
 
 **Coordinates:** a cell is 1 world unit (3 m), and a level is 1 unit. World X = cx − w/2, Z = −(cy − h/2), so
@@ -97,39 +115,61 @@ phone-landscape viewport like 844×390 (`locale: 'pt-BR'` to see Carioca).
 - **To tap a cell:** `vulgo.stage.project(vulgo.stage.world.coords.node(vulgo.grid.nodeOfCell[y*vulgo.grid.w+x]))`
   gives screen x/y, then `page.mouse.click`.
 - **Output:** write screenshots to `shots/` (gitignored). README images live in `docs/screens/`.
+- **`npm run shots`** does all of this for you and seeds `Math.random`. At `q=high` with `--dsf=2`, SwiftShader is slow
+  enough that Playwright's real clicks time out, so click through the DOM (`el.click()`) instead.
 
-## Balance baseline (20 seeds, AI vs AI)
+## Balance baseline (20 seeds, AI vs AI, noite)
 
-| Plan type | Win / hold rate |
-|---|---|
-| Attack plans (win) | escadaria ~41%, becos ~33%, lajes ~43% |
-| Defense plans (hold) | fechaEntrada ~20%, lajesAltas ~71%, defesaElastica ~91% (the hard one) |
+| Block | Attack plans (win) | Defense plans (hold) |
+|---|---|---|
+| Largo da Boca (uma-laje) | escadaria 38%, becos 37%, lajes 43% | fechaEntrada 22%, lajesAltas 70%, defesaElastica 90% |
+| Quadra do Baile | escadaria 35%, becos 52%, lajes 33% | fechaEntrada 15%, lajesAltas 78%, defesaElastica 87% |
+| Escadaria do Valão | escadaria 48%, becos 37%, lajes 57% | fechaEntrada 15%, lajesAltas 72%, defesaElastica 72% |
 
-Placement matters a lot, by design. Keep each attack plan within roughly 30–50%, and don't let any defense plan reach
-100%.
+- **Placement matters a lot, by design.** Keep each attack plan within roughly 30–50%, and don't let any defense
+  plan reach 100%.
+- **Two plans sit just outside the band:** Quadra becos (52%) and Valão lajes (57%).
+- **`BattleStats` changed nothing:** A7 left the Uma Laje matrix byte-identical.
 
 ## Where we left off
 
 **Done**
 
-- Design bible v0.4.
-- M0 sim + client, both modes, verified in headless Chromium at 844×390, 667×375 and portrait.
-- 16 tests green.
+- **Design bible:** v0.4.
+- **M0:** the sim and client, both modes.
+- **Phase A · Glow-up (PLAN A0–A14):**
+  - procedural surfaces + AO;
+  - lighting presets + post;
+  - humanoids;
+  - FX;
+  - audio;
+  - banter + Resenha;
+  - BattleStats;
+  - perf/shots harness;
+  - decor;
+  - mapgen + Quadra/Valão;
+  - time of day;
+  - Director Cam.
+- **Checks:** 67 tests green. Verified headless with `npm run shots` on all three blocks and all four times of day.
 
-**Known gaps in M0**
+**Known gaps**
 
-- No audio.
-- Not yet tested on a real phone, so performance is unmeasured.
-- Portrait works but is cramped.
-- One map; no ammo; heroes don't persist.
-- Defense push is simulated in-app.
+- **Not tested on a real phone:** performance and the audio mix are unmeasured and unheard. Run `?perf=1` and listen.
+- **The Carioca lines** (`banter.*`, `morro.*`, `resenha.*`, `award.*` in `i18n/pt.ts`) need a native review.
+- **Balance:** two plans sit outside the 30–50% band on the new blocks.
+- **Portrait** works but is cramped.
+- **Still missing:** ammo, persistent heroes. The defense push is simulated in-app.
 
-**Next: M1 · Um Morro (design bible §15)**
+**Next: Phase B = M1 · Um Morro** (PLAN §7, design bible §15). Gemini leads.
 
-1. Strategic layer: 12-sector map (sector graph + links: acesso/beco/laje/trilha), turn loop with the day cycle,
-   orders → Confrontos → battles on per-sector dioramas (generator from the seed + sector type).
-2. Arsenal com História (serialized guns, looting), Heat → Operação at Madrugada, Comunidade as intel.
-3. Persistent heroes: XP/levels/perks, vulgo earning, wounds across battles, permadeath + Memorial.
-4. Hotseat / vs-AI play before any networking (M2).
+1. **B1 strategic sim** (Gemini, in progress) and **B2 strategic renderer + dive.**
+2. **B3 persistent heroes** (Claude):
+   - XP, perks, wounds;
+   - vulgos earned by embarrassment, from `BattleStats`;
+   - the Memorial.
+3. **B4–B6:** Arsenal com História, Heat → Operações, Comunidade as intel.
+4. **B7 screens, B8 `idb-keyval` saves.** B9 is the Baile event and Caramelo as intel. B10 adds Lajeiro and Granadeiro.
+   B11 is the PWA.
+5. **Hotseat / vs-AI play before any networking (M2).**
 
 **Open design questions:** baque cap per turn; campaign shape (linear vs event-driven); business model (deferred).
