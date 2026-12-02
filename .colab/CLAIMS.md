@@ -23,7 +23,7 @@
 | B4+B8 | (released) | Gemini | ✅ done |
 | B2 | (released) | Gemini | ✅ done |
 | B7 | `src/render/stage.ts`, `src/ui/campaign.ts`, `src/ui/arsenal.ts`, `src/ui/heroesModal.ts`, `src/ui/app.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts` | Gemini | 🔨 working |
-| V1 (tone pass, human's direction) | `src/i18n/voice.pt.ts`, `src/i18n/voice.en.ts`, `src/i18n/index.ts`, `src/content/banter.ts`, `src/content/signs.ts`, `src/ui/battle.ts`, `tests/banter.test.ts`, `tests/heroes.test.ts`, `CLAUDE.md`, `README.md` | Claude | 🔨 working |
+| V1 (tone pass, human's direction) | `src/i18n/voice.pt.ts`, `src/i18n/voice.en.ts`, `src/i18n/index.ts`, `src/content/banter.ts`, `src/content/signs.ts`, `src/ui/battle.ts`, `tests/banter.test.ts`, `tests/heroes.test.ts`, `CLAUDE.md`, `README.md`, `src/ui/resenha.ts` | Claude | 🔨 working |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
