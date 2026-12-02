@@ -165,3 +165,55 @@ describe('B3 i18n', () => {
     for (const v of VULGO_IDS) expect(EN[`vulgo.${v}`]).toBe(PT[`vulgo.${v}`]);
   });
 });
+
+describe('B10a tactical perk wiring', () => {
+  it('propagates earned perks through heroForBattle and leaves unperked heroes untouched', () => {
+    const r = createStarterRoster(HEROES);
+    expect(heroForBattle(r.gato, 1).perks).toBeUndefined();
+    r.gato.perks.push('pesLeves', 'sombra');
+    expect(heroForBattle(r.gato, 1).perks).toEqual(['pesLeves', 'sombra']);
+  });
+
+  it('applies pesLeves and catador movement bonuses in Battle.edgeSeconds', () => {
+    const atkBase = aiAttackPlan(grid);
+    const atkPerked = aiAttackPlan(grid);
+    for (const sq of atkPerked.squads) {
+      if (sq.heroes) sq.heroes = sq.heroes.map((h) => ({ ...h, perks: ['pesLeves', 'catador'] }));
+    }
+    const b0 = new Battle({ grid, kits: KITS, atk: atkBase, def: defensePlan(grid, 'lajesAltas'), seed: 7 });
+    const b1 = new Battle({ grid, kits: KITS, atk: atkPerked, def: defensePlan(grid, 'lajesAltas'), seed: 7 });
+    const h0 = b0.heroSoldiers('atk')[0];
+    const h1 = b1.heroSoldiers('atk')[0];
+    expect(h0 && h1).toBeTruthy();
+    const walkEdge = { to: h0.node, dist: 1, type: 'walk' as const, climberOnly: false };
+    const gapEdge = { to: h0.node, dist: 1, type: 'gap' as const, climberOnly: true };
+    expect(b1.edgeSeconds(h1, h1.node, walkEdge)).toBeLessThan(b0.edgeSeconds(h0, h0.node, walkEdge));
+    expect(b1.edgeSeconds(h1, h1.node, gapEdge)).toBeLessThan(b0.edgeSeconds(h0, h0.node, gapEdge));
+  });
+
+  it('deterministically applies combat/vision/morale/sound perks while keeping default battles reproducible', () => {
+    const withPerks = (perks: string[]) => {
+      const atk = aiAttackPlan(grid);
+      for (const sq of atk.squads) {
+        if (sq.heroes) sq.heroes = sq.heroes.map((h) => ({ ...h, perks }));
+      }
+      return atk;
+    };
+    const base = new Battle({ grid, kits: KITS, atk: aiAttackPlan(grid), def: defensePlan(grid, 'lajesAltas'), seed: 11, tod: 'madrugada' });
+    const perkA = new Battle({
+      grid, kits: KITS,
+      atk: withPerks(['tiroDeLaje', 'paciencia', 'olhoDeGato', 'sombra', 'vozDeComando', 'costasLargas', 'ouvido', 'rajadaCurta', 'furoRapido']),
+      def: defensePlan(grid, 'lajesAltas'), seed: 11, tod: 'madrugada',
+    });
+    const perkB = new Battle({
+      grid, kits: KITS,
+      atk: withPerks(['tiroDeLaje', 'paciencia', 'olhoDeGato', 'sombra', 'vozDeComando', 'costasLargas', 'ouvido', 'rajadaCurta', 'furoRapido']),
+      def: defensePlan(grid, 'lajesAltas'), seed: 11, tod: 'madrugada',
+    });
+    base.runToEnd();
+    perkA.runToEnd();
+    perkB.runToEnd();
+    expect(perkA.hash()).toBe(perkB.hash());
+    expect(perkA.hash()).not.toBe(base.hash());
+  });
+});

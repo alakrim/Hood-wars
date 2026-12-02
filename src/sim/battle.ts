@@ -48,6 +48,8 @@ export interface Soldier {
   kills: number;
   momentoUsed: boolean;
   momentoArmedUntil: number;
+  /** Consecutive ticks standing still without firing (used by the Paciência perk). */
+  stillTicks: number;
 }
 
 export interface Squad {
@@ -274,6 +276,7 @@ export class Battle {
         status: sq.reserve ? 'reserve' : 'active', node, to: -1, moveT: 0, moveDur: 1, path: [], slot: node,
         blockedTicks: 0, fx, fy, cooldown: this.rngInt(20), lastFired: -9999, target: -1, bleedUntil: -1,
         rescueTarget: -1, rescueProgress: 0, revealUntil: -1, kills: 0, momentoUsed: false, momentoArmedUntil: -1,
+        stillTicks: 0,
       };
       this.soldiers.push(s);
       sq.soldiers.push(s.id);
@@ -295,6 +298,26 @@ export class Battle {
 
   canUse(kit: KitDef, e: Edge): boolean {
     return !e.climberOnly || kit.climber;
+  }
+
+  private hasPerk(s: Soldier, perk: string): boolean {
+    const perks = s.hero?.perks;
+    return perks !== undefined && perks.length > 0 && perks.includes(perk);
+  }
+
+  private sideHasPerk(side: Side, perk: string): boolean {
+    for (const s of this.soldiers) {
+      if (s.side === side && s.status === 'active' && this.hasPerk(s, perk)) return true;
+    }
+    return false;
+  }
+
+  private nearbyFriendlyPerk(side: Side, node: number, perk: string, maxDist: number): boolean {
+    for (const s of this.soldiers) {
+      if (s.side !== side || s.status !== 'active' || s.node < 0 || !this.hasPerk(s, perk)) continue;
+      if (dist3(this.g, s.node, node) <= maxDist) return true;
+    }
+    return false;
   }
 
   // ---------------------------------------------------------------- public API
@@ -521,12 +544,15 @@ export class Battle {
           else {
             const flash = this.tick - e.lastFired < 30;
             const lit = this.g.lit[e.node] === 1;
+            const sombraStealth = !lit && !flash && this.hasPerk(e, 'sombra');
             for (const v of viewers) {
-              const light = lit ? rules.litMult : v.kit.omni ? rules.darkOmniMult : rules.darkMult;
+              let light = lit ? rules.litMult : v.kit.omni ? rules.darkOmniMult : rules.darkMult;
+              if (!lit && this.hasPerk(v, 'olhoDeGato')) light += 0.3;
               const l = los[v.node * N + e.node];
               if (l === 0) continue;
               const d = dist3(this.g, v.node, e.node);
               let range = this.visionOf(v) * light;
+              if (sombraStealth) range *= 0.55;
               if (flash) range = Math.max(range, v.kit.vision * rules.flashMult);
               if (d > range) continue;
               if (!v.kit.omni && d > 2) {
@@ -594,7 +620,10 @@ export class Battle {
         q.pinnedAnnounced = t;
         this.emit({ t: 'pinned', tick: t, squad: q.idx });
       }
-      if (q.sup < 25 && t - q.lastCasualty > sec(5)) q.morale = Math.min(100, q.morale + 2.5 / TICK_HZ);
+      if (q.sup < 25 && t - q.lastCasualty > sec(5)) {
+        const boost = this.nearbyFriendlyPerk(q.side, act[0].node, 'vozDeComando', 4.5) ? 3.5 : 2.5;
+        q.morale = Math.min(100, q.morale + boost / TICK_HZ);
+      }
 
       if (q.sup > 30 && act.some((s) => s.to >= 0 && this.g.nodes[s.to].level > this.g.nodes[s.node].level)) {
         q.morale -= this.moraleFactor(q) * 1.5 / TICK_HZ;
@@ -627,7 +656,10 @@ export class Battle {
   }
 
   private moraleFactor(q: Squad): number {
-    return Math.max(0.5, 1 - (q.dispMean - 5) * 0.06);
+    let f = Math.max(0.5, 1 - (q.dispMean - 5) * 0.06);
+    const rep = q.soldiers.map((id) => this.soldiers[id]).find((s) => s.status === 'active' && s.node >= 0);
+    if (rep && this.nearbyFriendlyPerk(q.side, rep.node, 'vozDeComando', 4.5)) f *= 0.75;
+    return f;
   }
 
   private triggerMet(q: Squad, act: Soldier[]): boolean {
@@ -752,6 +784,7 @@ export class Battle {
   edgeSeconds(s: Soldier, from: number, e: Edge): number {
     const q = this.squads[s.squad];
     let speed = s.kit.speed * (1 + (s.stats.agilidade - 5) * 0.04);
+    if (this.hasPerk(s, 'catador')) speed *= 1.12;
     if (q.buff && q.buff.type === 'pulaLaje' && q.buff.until > this.tick) speed *= 1.6;
     else if (q.sup >= 50) speed *= 0.6;
     if (q.routing) speed *= 1.15;
@@ -764,6 +797,9 @@ export class Battle {
       case 'gap': secs = 1.1; break;
       case 'ladder': secs = s.kit.climber ? 1.4 : 2.4; break;
       case 'tank': secs = 1.5; break;
+    }
+    if (this.hasPerk(s, 'pesLeves') && (e.type === 'gap' || e.type === 'vault' || e.type === 'hop' || e.type === 'tank')) {
+      secs *= 0.65;
     }
     const up = this.g.nodes[e.to].level - this.g.nodes[from].level;
     if (up > 0) secs *= 1 + 0.15 * up;
@@ -810,7 +846,8 @@ export class Battle {
       }
       if (rescuer.to < 0 && dist3(this.g, rescuer.node, h.node) <= 1.05) {
         rescuer.rescueProgress++;
-        if (rescuer.rescueProgress >= sec(2)) {
+        const need = this.hasPerk(rescuer, 'catador') ? sec(1.3) : sec(2);
+        if (rescuer.rescueProgress >= need) {
           h.status = 'evacuated';
           this.stats[rescuer.id].rescues++;
           rescuer.rescueTarget = -1;
@@ -839,6 +876,7 @@ export class Battle {
       if (s.status !== 'active') continue;
       const q = this.squads[s.squad];
       if (s.to >= 0) {
+        s.stillTicks = 0;
         s.moveT++;
         if (s.moveT >= s.moveDur) {
           occ[s.node]--;
@@ -856,6 +894,8 @@ export class Battle {
             continue;
           }
         } else continue;
+      } else {
+        s.stillTicks++;
       }
       if (s.path.length === 0) {
         if (s.target < 0 && !q.routing && q.posture !== 'avancar' && q.posture !== 'flanquear') {
@@ -884,6 +924,7 @@ export class Battle {
         continue;
       }
       s.blockedTicks = 0;
+      s.stillTicks = 0;
       if (edge.type === 'ladder') this.stats[s.id].ladders++;
       else if (edge.type !== 'walk' && edge.type !== 'stairs') this.stats[s.id].jumps++;
       s.path.shift();
@@ -986,16 +1027,25 @@ export class Battle {
       const rules = TOD_RULES[this.tod];
       let p = s.kit.acc * (1 + (s.stats.mira - 5) * 0.06);
       p *= 1 - 0.35 * (d / range);
-      if (l === 1) p *= 0.55;
-      if (!buffed) p *= 1 - (0.7 * Math.min(q.sup, 100)) / 100;
+      if (l === 1) p *= this.hasPerk(s, 'furoRapido') && d <= 4.5 ? 0.78 : 0.55;
+      if (!buffed) {
+        const supPen = this.hasPerk(s, 'rajadaCurta') ? 0.45 : 0.7;
+        p *= 1 - (supPen * Math.min(q.sup, 100)) / 100;
+      }
       if (s.to >= 0) p *= s.kit.movingAcc;
       if (d <= 1.5) p *= s.kit.pointBlankAcc;
-      if (dl >= 1) p *= 1 + 0.06 * Math.min(dl, 2);
+      if (dl >= 1) {
+        p *= 1 + 0.06 * Math.min(dl, 2);
+        if (this.hasPerk(s, 'tiroDeLaje')) p *= 1.15;
+      }
       if (!this.g.lit[e.node]) p *= rules.darkAcc;
       if (eq.buff && eq.buff.type === 'pulaLaje' && eq.buff.until > t) p *= 0.7;
       if (ambush) p *= 1.4;
+      const patient = this.hasPerk(s, 'paciencia') && s.stillTicks >= sec(5);
+      if (patient) p *= 1.2;
       p = Math.max(0.02, Math.min(0.95, p));
       let dmg = s.kit.dmg * (ambush ? 1.3 : 1);
+      if (patient) dmg *= 1.4;
       if (momento) {
         p = 1;
         dmg *= 2.5;
@@ -1030,7 +1080,8 @@ export class Battle {
       }
       const immune = eq.buff && eq.buff.until > t && (eq.buff.type === 'muralha' || eq.buff.type === 'pulaLaje');
       if (!immune) {
-        const comp = Math.max(0.4, 1 - (eq.sfMean - 5) * 0.06);
+        let comp = Math.max(0.4, 1 - (eq.sfMean - 5) * 0.06);
+        if (this.nearbyFriendlyPerk(e.side, e.node, 'costasLargas', 2.5)) comp *= 0.7;
         eq.sup = Math.min(100, eq.sup + s.kit.sup * (hit ? 1 : 0.6) * shield * comp);
       }
       eq.lastFiredAt = t;
@@ -1040,6 +1091,7 @@ export class Battle {
 
       s.cooldown = Math.max(1, Math.round((TICK_HZ / s.kit.rof) * this.rng.range(0.8, 1.2)));
       s.lastFired = t;
+      s.stillTicks = 0;
       const len = Math.sqrt(tdx * tdx + tdy * tdy);
       if (len > 0) { s.fx = -tdx / len; s.fy = -tdy / len; }
       this.firstContact = true;
@@ -1047,7 +1099,12 @@ export class Battle {
 
       const enemy = otherSide(s.side);
       if (!this.spotted[enemy][s.id]) {
-        const j = rules.soundJitter;
+        const hasOuvido = this.sideHasPerk(enemy, 'ouvido');
+        const j = hasOuvido ? rules.soundJitter * 0.35 : rules.soundJitter;
+        if (hasOuvido) {
+          this.lastKnownNode[enemy][s.id] = s.node;
+          this.lastKnownTick[enemy][s.id] = t;
+        }
         this.emit({
           t: 'sound', tick: t, forSide: enemy,
           x: sNode.cx + this.rng.range(-j, j), y: sNode.cy + this.rng.range(-j, j), level: sNode.level,
