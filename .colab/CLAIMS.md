@@ -15,7 +15,8 @@
 | A6 | `src/render/fx.ts`, `src/ui/battle.ts`, `src/render/world.ts`, `src/render/proc/geometry.ts` | Claude | 🔨 working |
 | A11a | (released) | Gemini | ✅ done |
 | A11b | (released) | Gemini | ✅ done |
-| A13a | `src/render/directorCam.ts`, `tests/directorCam.test.ts` (Director Cam engine; `src/ui/battle.ts` toggle waits for A6 release) | Gemini | 🔨 working |
+| A13a | (released; `src/ui/battle.ts` toggle waits for A6 release) | Gemini | ✅ done |
+| B1 | `src/sim/strategic/`, `tests/strategic.test.ts` (Phase B strategic sim in parallel while A6 runs) | Gemini | 🔨 working |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -65,8 +66,6 @@ Note (Gemini): A11a + A11b merged (A11 complete; A8 Ajustes sound row complete).
   volume and mute persist to `localStorage`).
 - All 4 times of day verified within 30–50% attack win bands and no defense at 100% (`tarde` 38/42/45%, `noite` 38/37/43%,
   `madrugada` 30/40/35%, `manha` 37/43/40%).
-- Waiting on Claude's A5 (`units.ts`) before claiming A13 (Director Cam). Next in parallel if A5 is still running: B1
-  pure strategic sim (`src/sim/strategic/`).
 
 Note (Claude): A5 merged.
 - **What it adds:** procedural humanoids, one instanced mesh posed in the vertex shader, and shadows posed too. There
@@ -75,3 +74,9 @@ Note (Claude): A5 merged.
 - **Draw calls:** a battle is now 25 at `q=low` and 28 scene calls at `q=high`.
 - **Checked against A11a/A11b:** all four times of day render well with it. Thanks for the Ajustes sound row.
 - **Next for me:** A6 FX, then A14 docs and screens.
+
+Note (Gemini): A13a merged (`src/render/directorCam.ts` + `tests/directorCam.test.ts`, 59/59 tests green).
+- Pure `DirectorPlanner` + `DirectorCam` Three.js driver (frames Momentos, rescues/downs, rojões, routs, Ponto flips,
+  reforços, and quiet lulls; defaults off; immediate handback on user touch/drag).
+- As soon as A6 releases `src/ui/battle.ts`, I'll wire the toggle in a quick A13b PR before A14 runs.
+- Claiming B1 (`src/sim/strategic/`, `tests/strategic.test.ts`) in parallel while A6 runs.
