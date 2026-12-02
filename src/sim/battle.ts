@@ -79,6 +79,41 @@ export interface Squad {
   startSize: number;
 }
 
+/**
+ * What one soldier did in a battle, for the Resenha and (Phase B) vulgos earned on the morro.
+ * Recording only: the rules never read it, so it can't change an outcome.
+ */
+export interface SoldierTally {
+  /** Horizontal distance moved, in cells (1 cell = 3 m). */
+  cells: number;
+  ladders: number;
+  /** Vaults, gap jumps, hops and climbs onto a caixa d'água. */
+  jumps: number;
+  shots: number;
+  hits: number;
+  hitsTaken: number;
+  /** Hits that landed on the Barricadeiro's plate (front arc). */
+  plateHits: number;
+  /** Shots aimed at this soldier that missed. */
+  closeCalls: number;
+  /** Ticks spent active in a squad at ≥ 90 suppression (flat on the ground). */
+  pinnedTicks: number;
+  routed: boolean;
+  fled: boolean;
+  downed: boolean;
+  /** Heroes this soldier dragged out of the fire. */
+  rescues: number;
+  momentos: number;
+  /** Tick of this soldier's first shot, or −1. */
+  firstShotTick: number;
+}
+export type BattleStats = SoldierTally[];
+
+const newTally = (): SoldierTally => ({
+  cells: 0, ladders: 0, jumps: 0, shots: 0, hits: 0, hitsTaken: 0, plateHits: 0, closeCalls: 0, pinnedTicks: 0,
+  routed: false, fled: false, downed: false, rescues: 0, momentos: 0, firstShotTick: -1,
+});
+
 type Ev<T extends string, P = object> = { t: T; tick: number } & P;
 export type BattleEvent =
   | Ev<'shot', { from: number; to: number; hit: boolean; kill: boolean; momento: boolean }>
@@ -109,6 +144,8 @@ export interface BattleResult {
   seconds: number;
   casualties: Record<Side, { dead: number; wounded: number; fled: number; start: number }>;
   heroes: Array<{ heroId: string; soldier: number; side: Side; fate: HeroFate; kills: number; xp: number }>;
+  /** Per-soldier tally, indexed by soldier id (see `SoldierTally`). */
+  stats: BattleStats;
 }
 
 export interface BattleOptions {
@@ -149,6 +186,8 @@ export class Battle {
   firstContact = false;
   result: BattleResult | null = null;
   barricades: number[] = [];
+  /** stats[soldierId]: what each soldier did. Written by the sim, never read by it. */
+  stats: BattleStats = [];
   private events: BattleEvent[] = [];
   private pending: Array<{ side: Side; cmd: LiveCommand }> = [];
   private schedule: Record<Side, Array<ScheduledCall & { done?: boolean }>>;
@@ -192,6 +231,7 @@ export class Battle {
     }
 
     const total = this.soldiers.length;
+    this.stats = this.soldiers.map(newTally);
     this.spotted = { atk: new Uint8Array(total), def: new Uint8Array(total) };
     this.lastKnownNode = { atk: new Int32Array(total).fill(-1), def: new Int32Array(total).fill(-1) };
     this.lastKnownTick = { atk: new Int32Array(total).fill(-99999), def: new Int32Array(total).fill(-99999) };
@@ -392,6 +432,7 @@ export class Battle {
     const q = this.squads[s.squad];
     s.momentoUsed = true;
     this.momentos[s.side]++;
+    this.stats[s.id].momentos++;
     if (m === 'tiroCerteiro') {
       s.momentoArmedUntil = this.tick + sec(6);
       s.cooldown = 0;
@@ -543,6 +584,7 @@ export class Battle {
       if (q.buff && q.buff.until <= t) q.buff = null;
       if (immune) q.sup = 0;
       q.sup = Math.max(0, q.sup - (t - q.lastFiredAt > 45 ? 12 : 5) / TICK_HZ);
+      if (q.sup >= 90) for (const s of act) this.stats[s.id].pinnedTicks++;
       if (q.sup >= 50 && t - q.pinnedAnnounced > sec(8)) {
         q.pinnedAnnounced = t;
         this.emit({ t: 'pinned', tick: t, squad: q.idx });
@@ -557,6 +599,7 @@ export class Battle {
         q.routing = true;
         q.morale = 0;
         q.dirty = true;
+        for (const s of act) this.stats[s.id].routed = true;
         this.emit({ t: 'rout', tick: t, squad: q.idx });
       }
 
@@ -764,6 +807,7 @@ export class Battle {
         rescuer.rescueProgress++;
         if (rescuer.rescueProgress >= sec(2)) {
           h.status = 'evacuated';
+          this.stats[rescuer.id].rescues++;
           rescuer.rescueTarget = -1;
           q.dirty = true;
           this.emit({ t: 'heroSaved', tick: this.tick, soldier: h.id });
@@ -793,10 +837,16 @@ export class Battle {
         s.moveT++;
         if (s.moveT >= s.moveDur) {
           occ[s.node]--;
+          const from = this.g.nodes[s.node];
+          const at = this.g.nodes[s.to];
+          const mx = at.cx - from.cx;
+          const my = at.cy - from.cy;
+          this.stats[s.id].cells += Math.sqrt(mx * mx + my * my);
           s.node = s.to;
           s.to = -1;
           if (q.routing && exitSet[s.side].has(s.node)) {
             s.status = 'fled';
+            this.stats[s.id].fled = true;
             occ[s.node]--;
             continue;
           }
@@ -829,6 +879,8 @@ export class Battle {
         continue;
       }
       s.blockedTicks = 0;
+      if (edge.type === 'ladder') this.stats[s.id].ladders++;
+      else if (edge.type !== 'walk' && edge.type !== 'stairs') this.stats[s.id].jumps++;
       s.path.shift();
       s.to = next;
       s.moveT = 0;
@@ -952,6 +1004,15 @@ export class Battle {
       const shield = e.kit.shieldFront < 1 && facingDot >= 0.3 ? e.kit.shieldFront : 1;
 
       const hit = this.rng.next() < p;
+      const st = this.stats[s.id];
+      const et = this.stats[e.id];
+      st.shots++;
+      if (st.firstShotTick < 0) st.firstShotTick = t;
+      if (hit) {
+        st.hits++;
+        et.hitsTaken++;
+        if (shield < 1) et.plateHits++;
+      } else et.closeCalls++;
       let kill = false;
       if (hit) {
         const muralha = eq.buff && eq.buff.type === 'muralha' && eq.buff.until > t ? 0.6 : 1;
@@ -1000,6 +1061,7 @@ export class Battle {
       e.to = -1;
       e.path = [];
       e.bleedUntil = this.tick + sec(20);
+      this.stats[e.id].downed = true;
       q.morale -= 26 * this.moraleFactor(q);
       this.emit({ t: 'heroDown', tick: this.tick, soldier: e.id });
     } else {
@@ -1078,7 +1140,7 @@ export class Battle {
       const xp = 10 + s.kills * 8 + (fate === 'ok' ? 6 : 0) + (s.side === winner ? 10 : 0);
       heroes.push({ heroId: s.hero.id, soldier: s.id, side: s.side, fate, kills: s.kills, xp });
     }
-    this.result = { winner, reason, seconds: this.seconds, casualties: cas, heroes };
+    this.result = { winner, reason, seconds: this.seconds, casualties: cas, heroes, stats: this.stats };
     this.emit({ t: 'end', tick: this.tick, winner, reason });
   }
 

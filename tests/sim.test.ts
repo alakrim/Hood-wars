@@ -157,6 +157,31 @@ describe('battle', () => {
     expect(mira.momentoUsed).toBe(true);
   });
 
+  it('tallies what each soldier did, in step with the events', () => {
+    for (const seed of [3, 11, 29]) {
+      const { b, events } = run(seed);
+      const st = b.result!.stats;
+      expect(st).toBe(b.stats);
+      expect(st).toHaveLength(b.soldiers.length);
+      const sum = (f: (x: (typeof st)[number]) => number) => st.reduce((a, x) => a + f(x), 0);
+      const shots = events.filter((e) => e.t === 'shot') as Array<Extract<BattleEvent, { t: 'shot' }>>;
+      expect(sum((x) => x.shots)).toBe(shots.length);
+      expect(sum((x) => x.hits)).toBe(shots.filter((e) => e.hit).length);
+      expect(sum((x) => x.hitsTaken)).toBe(shots.filter((e) => e.hit).length);
+      expect(sum((x) => x.closeCalls)).toBe(shots.filter((e) => !e.hit).length);
+      expect(sum((x) => x.plateHits)).toBeLessThanOrEqual(sum((x) => x.hitsTaken));
+      expect(sum((x) => (x.downed ? 1 : 0))).toBe(events.filter((e) => e.t === 'heroDown').length);
+      expect(sum((x) => x.rescues)).toBe(events.filter((e) => e.t === 'heroSaved').length);
+      expect(sum((x) => x.momentos)).toBe(events.filter((e) => e.t === 'momento').length);
+      for (const s of b.soldiers) {
+        expect(st[s.id].fled).toBe(s.status === 'fled');
+        if (st[s.id].shots > 0) expect(st[s.id].firstShotTick).toBeGreaterThanOrEqual(0);
+      }
+      expect(b.soldiers.some((s) => s.side === 'atk' && st[s.id].cells > 3)).toBe(true);
+      expect(JSON.stringify(run(seed).b.stats)).toBe(JSON.stringify(st));
+    }
+  });
+
   it('a live side ignores its schedule (the person calls it)', () => {
     const b = new Battle({ grid, kits: KITS, atk: aiAttackPlan(grid), def: defensePlan(grid, 'lajesAltas'), seed: 9, live: { atk: true } });
     const events: BattleEvent[] = [];
