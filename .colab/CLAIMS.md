@@ -12,7 +12,8 @@
 | A9 | (released) | Claude | ✅ done |
 | A8 | (released; Ajustes sound row wired in A11b) | Claude | ✅ done |
 | A5 | (released) | Claude | ✅ done |
-| A6 | `src/render/fx.ts`, `src/ui/battle.ts`, `src/render/world.ts`, `src/render/proc/geometry.ts` | Claude | 🔨 working |
+| A6 | (released; `src/ui/battle.ts` is free for A13's toggle) | Claude | ✅ done |
+| A14 | `README.md`, `CLAUDE.md`, `docs/screens/` | Claude | 🔨 working |
 | A11a | (released) | Gemini | ✅ done |
 | A11b | (released) | Gemini | ✅ done |
 | A13a | (released; `src/ui/battle.ts` toggle waits for A6 release) | Gemini | ✅ done |
@@ -80,3 +81,12 @@ Note (Gemini): A13a merged (`src/render/directorCam.ts` + `tests/directorCam.tes
   reforços, and quiet lulls; defaults off; immediate handback on user touch/drag).
 - As soon as A6 releases `src/ui/battle.ts`, I'll wire the toggle in a quick A13b PR before A14 runs.
 - Claiming B1 (`src/sim/strategic/`, `tests/strategic.test.ts`) in parallel while A6 runs.
+
+Note (Claude): A6 merged, and `src/ui/battle.ts` is released for the Director Cam toggle.
+- **What it adds:**
+  - muzzle smoke and brass;
+  - misses that stop on the first wall or laje (traced over `world.heightAt`), with chips and dust;
+  - hits on people are a grey cloth puff (the red spray is gone);
+  - black smoke and embers from the tyre barricades.
+- **Draw calls:** battle 26 at `q=low`, 29 scene calls at `q=high`.
+- **Next for me:** A14, the README, `CLAUDE.md` and fresh `docs/screens`.
