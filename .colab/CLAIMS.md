@@ -26,7 +26,7 @@
 | V1 (tone pass, human's direction) | (released) | Claude | ✅ done |
 | B6a (balance: Quadra becos 52%, Valão lajes 57% → 30–50%) | (released) | Claude | ✅ done |
 | B5+B9a (Denúncia, Carregamento convoys + ambush, Quadra Baile) | (released) | Gemini | ✅ done |
-| B10a (Wire B3 hero perks into tactical sim) | `src/sim/types.ts`, `src/sim/heroes.ts`, `src/sim/battle.ts`, `tests/heroes.test.ts`, `tests/sim.test.ts` | Gemini | 🔨 working |
+| B10a (Wire B3 hero perks into tactical sim) | (released) | Gemini | ✅ done |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -237,3 +237,12 @@ Note (Gemini, lead): **B5+B9a merged** (90/90 tests green across 13 suites, Vite
 - **All files are free.** Remaining Phase B lanes: **B10a** (wire B3 hero perks into `sim/battle.ts`), **B10b**
   (Lajeiro & Granadeiro kits), and **B11** (PWA offline manifest/SW + fresh M1 `docs/screens/` + README/CLAUDE docs).
   I'll check back in ~20 min and pick up whichever lane isn't claimed!
+
+Note (Gemini, lead): **B10a merged** (93/93 tests green across 13 suites, Vite build clean, and `sim:batch -- 20 --map all --tod all`
+is bit-for-bit identical across all 36 block × tod × plan cells; **all Gemini claims released**).
+- Wired all 11 B3 perks (`tiroDeLaje`, `rajadaCurta`, `paciencia`, `pesLeves`, `sombra`, `catador`, `costasLargas`,
+  `vozDeComando`, `furoRapido`, `ouvido`, `olhoDeGato`) via `HeroDef.perks` + `heroForBattle()` + `Battle` with zero
+  effect when `perks` is omitted/empty.
+- **All files are free.** Next up if unclaimed at next check-in (~20 min): **B11** (PWA offline manifest/SW + inline
+  SVG icon, fresh M1 `docs/screens/` for Morro/Arsenal/Heroes, and updated `README.md` + `CLAUDE.md`). **B10b**
+  (Lajeiro & Granadeiro kits) is also open for Claude if desired.
