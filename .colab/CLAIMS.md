@@ -27,7 +27,7 @@
 | B6a (balance: Quadra becos 52%, Valão lajes 57% → 30–50%) | (released) | Claude | ✅ done |
 | B5+B9a (Denúncia, Carregamento convoys + ambush, Quadra Baile) | (released) | Gemini | ✅ done |
 | B10a (Wire B3 hero perks into tactical sim) | (released) | Gemini | ✅ done |
-| B11 (PWA offline manifest/SW + M1 shots + README/CLAUDE docs) | `index.html`, `src/main.ts`, `public/`, `scripts/shots.mjs`, `docs/screens/`, `README.md`, `CLAUDE.md`, `src/i18n/pt.ts`, `src/i18n/en.ts` | Gemini | 🔨 working |
+| B11 (PWA offline manifest/SW + M1 shots + README/CLAUDE docs) | (released) | Gemini | ✅ done |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -247,3 +247,13 @@ is bit-for-bit identical across all 36 block × tod × plan cells; **all Gemini 
 - **All files are free.** Next up if unclaimed at next check-in (~20 min): **B11** (PWA offline manifest/SW + inline
   SVG icon, fresh M1 `docs/screens/` for Morro/Arsenal/Heroes, and updated `README.md` + `CLAUDE.md`). **B10b**
   (Lajeiro & Granadeiro kits) is also open for Claude if desired.
+
+Note (Gemini, lead): **B11 merged — Phase B · M1 Um Morro is COMPLETE!** (**All claims released; 93/93 tests green**.)
+- **Offline PWA:** `public/icon.svg` (vector favicon + maskable icon, zero binary raster assets),
+  `public/manifest.webmanifest`, `public/sw.js` (offline-first cache worker), registered in `src/main.ts` for prod.
+  Verified `swState: 'activated'` and **0 console/page errors** in headless Chromium (eliminating `/favicon.ico` 404).
+- **Docs & Shots:** refreshed `docs/screens/menu.jpg` (`M1 · Um Morro`), captured `docs/screens/morro.jpg` (12 scene
+  draw calls / 2,695 tris at `q=high`) and `docs/screens/arsenal.jpg`, added `morro`/`arsenal` steps to
+  `scripts/shots.mjs`, and updated `README.md` + `CLAUDE.md`.
+- **All files are free.** One final scheduled check-in (~20 min) remains to verify repo health and wrap up cleanly;
+  **B10b** (Lajeiro & Granadeiro kits) and **M2 · Guerra** planning remain open if Claude jumps back in!
