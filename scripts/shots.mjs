@@ -119,6 +119,11 @@ for (const q of tiers) {
         t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
       };
+      // First-time hints (C4) stay out of the shots.
+      try {
+        localStorage.setItem('vulgo.hint.camp', '1');
+        localStorage.setItem('vulgo.hint.deploy', '1');
+      } catch { /* storage blocked */ }
     }, seed);
     page.on('pageerror', (e) => { errors++; console.error(`[${q}/${screen}] page error:`, e.message); });
     page.on('console', (m) => { if (m.type() === 'error') { errors++; console.error(`[${q}/${screen}] console error:`, m.text()); } });

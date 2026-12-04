@@ -10,6 +10,7 @@ import {
 import { MORRO_LADEIRA_TORTA, sectorDefById, type FactionId, type MorroState } from '../sim/strategic/index';
 import { getLang, t } from '../i18n';
 import { h } from './dom';
+import { weaponSvg } from './weaponSvg';
 
 /**
  * B7 · Arsenal com História gun-wall modal (design bible §5.6).
@@ -30,6 +31,13 @@ export function showArsenalModal(
     const m = WEAPON_MODELS[modelId];
     if (!m) return modelId;
     return getLang() === 'en' ? m.labelEn : m.labelPt;
+  };
+
+  /** C4 · The gun's silhouette, drawn at runtime (inline SVG, no image files). */
+  const art = (svg: string) => {
+    const wrap = h('div', { class: 'gun-art-wrap' });
+    wrap.innerHTML = svg;
+    return wrap;
   };
 
   const renderWeaponCard = (w: WeaponRecord) => {
@@ -73,6 +81,13 @@ export function showArsenalModal(
       h('div', { class: 'gun-top' },
         h('b', {}, w.nickname ? `★ ${w.nickname}` : modelLabel(w.modelId)),
         h('span', { class: 'serial' }, w.serial)),
+      art(weaponSvg(w.modelId, {
+        legendary: w.legendary,
+        seized: w.faction === 'seized',
+        battles: w.battles,
+        serial: w.serial,
+        stamp: t('arsenal.stamp'),
+      })),
       w.nickname ? h('div', { class: 'gun-sub' }, modelLabel(w.modelId)) : null,
       h('div', { class: 'gun-stats' }, t('arsenal.stats', { battles: w.battles, shots: w.shots, hits: w.hits })),
       h('div', { class: 'gun-hist' }, history),
@@ -110,6 +125,7 @@ export function showArsenalModal(
         body.append(
           h('div', { class: 'gun-card market' },
             h('div', { class: 'gun-top' }, h('b', {}, modelLabel(o.modelId)), h('span', { class: 'serial' }, `R$ ${o.price}`)),
+            art(weaponSvg(o.modelId)),
             h('div', { class: 'gun-sub' }, t('arsenal.heatBonus', { heat: m.heatBonus, morale: m.legendMorale })),
             h('button', {
               class: 'btn small-btn',

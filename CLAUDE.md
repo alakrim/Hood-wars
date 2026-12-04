@@ -19,7 +19,7 @@ The tone is heavy and realistic. The game is **Carioca Brazilian Portuguese firs
 |---|---|
 | `npm install` | Deps (Node 20+; developed on 22) |
 | `npm run dev` | Vite dev server on :5173 (`--host`, so phones on the LAN can open it) |
-| `npm test` | Vitest: 129 tests across 15 suites (sim, heroes, strategic, bridge, arsenal, storage, banter, render, readability, audio) |
+| `npm test` | Vitest: 144 tests across 16 suites (sim, heroes, strategic, bridge, arsenal, storage, banter, render, readability, polish, audio) |
 | `npm run typecheck` | App tsconfig, then `tsconfig.sim.json`, which has **no DOM lib** |
 | `npm run sim:batch -- 20` | Balance harness: 3 AI attack plans × 3 defense plans × N seeds (~40 ms/battle). `--map all`, `--tod all` |
 | `npm run shots` | Headless screenshots of every screen (incl. `morro`, `arsenal`) at both tiers into `shots/`, with draw calls |
@@ -102,9 +102,12 @@ src/render/          stage.ts (renderer, camera, Timer, Tier Slicer, applyPreset
 src/audio/           cues.ts (pure: event → gain/pan/low-pass/wet) + engine.ts (Web Audio synthesis, no files;
                      the context is created only inside a tap).
 src/ui/              app.ts (menu + ?mode=campaign + flows), campaign.ts (3D morro, orders, Confrontos, dive,
-                     Crônica), arsenal.ts (Gun Wall + Mercado Negro), heroesModal.ts (Ficha + perk picker),
-                     memorial.ts (B3 Memorial), storage.ts (IndexedDB + localStorage fallback), deploy.ts,
-                     battle.ts (HUD, radio + banter, audio + FX, Director Cam), labels.ts, result.ts, resenha.ts.
+                     Crônica, Atenção/Dono meters + route legend, folding sector panel / portrait bottom sheet),
+                     arsenal.ts (Gun Wall + Mercado Negro), weaponSvg.ts (C4 inline-SVG gun art, pure string),
+                     stinger.ts (C4 film-bar stingers: pure `stingersFor` diff + `StingerHost`), heroesModal.ts
+                     (Ficha + perk picker), memorial.ts (B3 Memorial), storage.ts (IndexedDB + localStorage
+                     fallback), deploy.ts (Auto-posicionar via `assignTemplate`), battle.ts (HUD, radio + banter,
+                     audio + FX, Director Cam, desktop keys), labels.ts, result.ts, resenha.ts.
 public/              B11 offline PWA: manifest.webmanifest, sw.js (zero-dep cache worker), icon.svg (vector).
 ```
 
@@ -176,13 +179,17 @@ phone-landscape viewport like 844×390 (`locale: 'pt-BR'` to see Carioca).
   - B7 full M1 Campaign UI (`UM MORRO`, Arsenal Gun Wall, Hero Ficha + perk picker, Crônica, live tactical dives);
   - B10a all 11 hero perks wired into tactical `Battle`;
   - B11 offline PWA (`manifest.webmanifest`, `sw.js`, `icon.svg`) + M1 `docs/screens/` & docs.
-- **Checks:** 93 tests green across 13 suites, `typecheck` (app + sim) clean, Vite build clean, headless Chromium E2E +
+- **Phase C · AA–AAA polish (C1–C4 so far):** C1 diorama morro; C2 bridge & consequences; C3 tactical readability
+  (label declutter, bleed rings, callouts, shake, Ponto ring, murals + kombi); C4 menus & campaign UX (SVG Gun Wall,
+  Atenção/Dono meters, route legend, Calor bar, stingers, Auto-posicionar, bracket deploy tiles, first-time hints,
+  keyboard: Space/1·2·3/D/Esc + global Escape for modals, portrait bottom sheet).
+- **Checks:** 144 tests green across 16 suites, `typecheck` (app + sim) clean, Vite build clean, headless Chromium E2E +
   PWA verified with 0 errors.
 
 **Known gaps**
 
 - **Not tested on a real phone:** real-device FPS and audio mix remain unmeasured. Run `?perf=1` and listen.
 - **The Carioca voice** (`src/i18n/voice.pt.ts`) needs a native review.
-- **Portrait** works but is cramped (landscape-first by design).
+- **Portrait** works (campaign panel is a bottom sheet since C4) but stays landscape-first by design.
 - **Optional remaining M1 item:** B10b (Lajeiro & Granadeiro specialist kits) and ammo counters.
 - **Next milestone — M2 · Guerra:** server-authoritative multiplayer, Hora do Baque window, real push notifications.

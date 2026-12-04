@@ -64,12 +64,22 @@ interface LinkStyle {
   lamps: boolean;
 }
 
+/** C4 · Each route kind's colours on the morro, shared with the HUD legend (`alt` null = empty gaps: dashes). */
+export const LINK_HEX: Record<LinkKind, { color: string; alt: string | null; width: number }> = {
+  acesso: { color: '#dca552', alt: '#b9853d', width: 0.3 },
+  beco: { color: '#bdb7aa', alt: '#5e5a53', width: 0.18 },
+  pinguela: { color: '#cf8d4c', alt: '#8a5a30', width: 0.17 },
+  laje: { color: '#72cdf0', alt: null, width: 0.12 },
+  trilha: { color: '#78c070', alt: null, width: 0.1 },
+};
+const linkAlt = (k: LinkKind) => (LINK_HEX[k].alt ? new THREE.Color(LINK_HEX[k].alt!) : null);
+
 const LINK_STYLE: Record<LinkKind, LinkStyle> = {
-  acesso: { color: new THREE.Color('#dca552'), alt: new THREE.Color('#b9853d'), width: 0.3, on: 0.5, off: 0.08, lamps: true },
-  beco: { color: new THREE.Color('#bdb7aa'), alt: new THREE.Color('#5e5a53'), width: 0.18, on: 0.13, off: 0.09, lamps: true },
-  pinguela: { color: new THREE.Color('#cf8d4c'), alt: new THREE.Color('#8a5a30'), width: 0.17, on: 0.09, off: 0.05, lamps: true },
-  laje: { color: new THREE.Color('#72cdf0'), alt: null, width: 0.12, on: 0.2, off: 0.14, lamps: false },
-  trilha: { color: new THREE.Color('#78c070'), alt: null, width: 0.1, on: 0.08, off: 0.13, lamps: false },
+  acesso: { color: new THREE.Color(LINK_HEX.acesso.color), alt: linkAlt('acesso'), width: LINK_HEX.acesso.width, on: 0.5, off: 0.08, lamps: true },
+  beco: { color: new THREE.Color(LINK_HEX.beco.color), alt: linkAlt('beco'), width: LINK_HEX.beco.width, on: 0.13, off: 0.09, lamps: true },
+  pinguela: { color: new THREE.Color(LINK_HEX.pinguela.color), alt: linkAlt('pinguela'), width: LINK_HEX.pinguela.width, on: 0.09, off: 0.05, lamps: true },
+  laje: { color: new THREE.Color(LINK_HEX.laje.color), alt: linkAlt('laje'), width: LINK_HEX.laje.width, on: 0.2, off: 0.14, lamps: false },
+  trilha: { color: new THREE.Color(LINK_HEX.trilha.color), alt: linkAlt('trilha'), width: LINK_HEX.trilha.width, on: 0.08, off: 0.13, lamps: false },
 };
 
 const ORDER_COLOR = {
