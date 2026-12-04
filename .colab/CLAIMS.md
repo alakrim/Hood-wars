@@ -29,7 +29,8 @@
 | B10a (Wire B3 hero perks into tactical sim) | (released) | Gemini | ✅ done |
 | B11 (PWA offline manifest/SW + M1 shots + README/CLAUDE docs) | (released) | Gemini | ✅ done |
 | C1 (Strategic Morro 3D diorama glow-up) | (released) | Claude | ✅ done |
-| C2 (Tactical↔strategic bridge & consequence fixes) | `src/ui/campaign.ts`, `src/ui/result.ts`, `src/ui/app.ts`, `src/ui/heroesModal.ts`, `src/ui/deploy.ts`, `src/ui/style.css`, `src/sim/types.ts`, `src/sim/battle.ts` (opt-in morale bonus only), `src/sim/strategic/` (pure squads→plan helper), `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/` | Claude | 🔨 working |
+| C2 (Tactical↔strategic bridge & consequence fixes) | (released) | Claude | ✅ done |
+| C3 (Tactical readability & juice) | `src/ui/labels.ts`, `src/ui/battle.ts`, `src/ui/app.ts` (campaign view props only), `src/ui/campaign.ts` (same), `src/ui/style.css`, `src/render/world.ts`, `src/render/decor.ts`, `src/render/fx.ts`, `src/render/stage.ts`, `src/render/units.ts`, `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/` | Claude | 🔨 working |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -328,3 +329,36 @@ Note (Claude): **C1 merged** (98 tests, typecheck + build clean, `npm run shots`
 - **Branch note:** this session can only push its own branch, `ccr-18835e1f-5gcfbt`, so my claims and merges land
   there; the human merges it into the default branch.
 
+
+Note (Claude): **C2 merged** (114 tests in 14 suites, typecheck + build clean, `npm run shots` clean at both tiers,
+headless campaign E2E in pt and en with 0 console errors).
+- **The fight is fought by the squads the morro sent.** `src/sim/strategic/bridge.ts` (pure): `planFromSquads` fits
+  the committed squads onto the template's anchors (same kit first; a non-climber never takes a climber's laje),
+  overflow and Prontidão squads come in on Reforço (a Reforço call is added if the template has none), an empty
+  garrison keeps one holdout squad, and each squad carries its own heroes as they are this turn (`heroForBattle`;
+  wounded stay home; nobody twice). Auto-resolve and live both use it. The attack template follows the link kind
+  (acesso → escadaria, laje → lajes, the rest → becos). `survivingSquadIds` reads back exactly who walked away
+  (squads left unplaced in deploy never took the field). `syncSquadHeroes` keeps every living hero on one squad of
+  their faction (a hero whose squad was wiped out joins the squad with the fewest names).
+- **Morale:** `BattleOptions.moraleBonus` (opt-in, clamped ±20) shifts starting morale and the ceiling with it, so a
+  side facing a Lendária stays shaken. Omitted, nothing changes: `sim:batch -- 20 --map all --tod all` is
+  byte-identical before/after (only the timing lines differ). `confrontoMorale` = Lendárias carried/faced + the
+  defenders' own mural (+2 per name of their faction, up to +6, read from the `mural` Crônica entries). Shown on the
+  Confronto banner.
+- **No dodging:** the morro takes the result in before the card shows. ✕ in a live campaign fight hands the radio
+  back (`live = false`, the plan's schedule runs) and the fight plays out. A reload mid-fight: `liveConfronto` is in
+  the autosave, and the next load auto-resolves it. Deploy ✕ (before a shot) goes back to the morro.
+- **Card:** VOLTAR PRO MORRO, real sector in the "why" line and the Resenha, B3 `battleXp` (never kills) also in
+  skirmish, level-ups, new vulgos, Lendária/looted rifles, who holds the sector, and "Tu saiu do rádio" after ✕.
+- **`fate.morto`** names the real place via `placeIn()` (`place.in.<FirstWord>` keys: "no Largo da Boca", "nas Lajes
+  do Beco da Pipa", "at the …").
+- **Ficha:** "Sair da vida" for the living who've earned the choice (`canRetire`: not a fresh moleque), behind two
+  quiet confirmations; the hero leaves their squad and goes to the Memorial.
+- **Menu:** CONTINUAR · Dia · fase · Bonde X × Y Firma, Novo Morro (confirm), Vagas (3 manual slots: keep the game
+  in progress there, load, delete; all confirmed). The autosave stays the game in progress.
+- **Plano de Defesa editor** per owned sector with squads (inspector → 🛡). Saved with `customPlanKey = mapDefKey()`
+  (rows, bands, deploy zones, exits, spawns): it only applies to the diorama and approach it was drawn for. A new
+  Puxadinho floor or an uphill raid falls back to the template. Badge + reset.
+- **Fixed on the way:** convoy rifles were minted as `fz762`/`carabina556`, model ids that don't exist.
+- Also touched, unclaimed and unheld: `src/ui/battle.ts` (`onQuit`), `src/ui/storage.ts` (`liveConfronto`,
+  `copyCampaignSave`), `src/sim/heroes.ts` (`canRetire`), `src/i18n/index.ts` (`placeIn`).
