@@ -1,6 +1,7 @@
 import { Battle } from '../sim/battle';
 import { DIR_VEC, type Dir8, type HeroDef, type KitId, type Plan, type Posture, type ScheduledCall, type Side, type Trigger, type TriggerAction, type TriggerCond } from '../sim/types';
 import { KITS } from '../content/kits';
+import { aiAttackPlan, ATK_TEMPLATES, DEF_TEMPLATES, defensePlan, type AtkTemplateId, type DefTemplateId } from '../content/plans';
 import { PAL } from '../render/palette';
 import { t } from '../i18n';
 import { h } from './dom';
@@ -34,6 +35,35 @@ const POSTURES: Posture[] = ['segurar', 'avancar', 'flanquear', 'emboscar'];
 const CONDS: TriggerCond[] = ['sup70', 'losses50', 'enemyClose', 'signal', 't30', 't60'];
 const ACTS: TriggerAction[] = ['recuar', 'avancar', 'segurar', 'flanquear', 'momento'];
 const COMPASS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+const HINT_DEPLOY = 'vulgo.hint.deploy';
+
+type SquadPlan = Plan['squads'][number];
+
+/**
+ * C4 · Auto-posicionar: match the player's squads to a house plan's spots. Same kit first, then any spot the kit
+ * can use (`fits`: in the zone, not blocked, a way down for non-climbers, not already taken). Spots are claimed in
+ * order, so two squads never share one. `null` = no spot left (the caller sends them as Reforço).
+ */
+export function assignTemplate(
+  squads: readonly { kit: KitId }[],
+  tpl: readonly SquadPlan[],
+  fits: (p: SquadPlan, kit: KitId, taken: ReadonlySet<number>) => boolean,
+): (SquadPlan | null)[] {
+  const used = new Set<number>();
+  const taken = new Set<number>();
+  const out: (SquadPlan | null)[] = squads.map(() => null);
+  for (const sameKit of [true, false]) {
+    squads.forEach((sq, si) => {
+      if (out[si]) return;
+      const i = tpl.findIndex((p, pi) => !used.has(pi) && (!sameKit || p.kit === sq.kit) && fits(p, sq.kit, taken));
+      if (i < 0) return;
+      used.add(i);
+      if (!tpl[i].reserve) taken.add(tpl[i].anchor);
+      out[si] = tpl[i];
+    });
+  }
+  return out;
+}
 
 /** The planning screen: Plano de Ataque or Plano de Defesa. */
 export class DeployScreen {
@@ -45,6 +75,9 @@ export class DeployScreen {
   private intel = h('span', { class: 'chip intel' });
   private hint = h('div', { class: 'hint' });
   private timerEl = h('div', { class: 'timer' });
+  private autoRow = h('div', { class: 'auto-row' });
+  private autoTpl: string | null = null;
+  private firstHint: HTMLElement | null = null;
   private goBtn!: HTMLButtonElement;
   private left: number;
   private zone: Set<number>;
@@ -76,9 +109,79 @@ export class DeployScreen {
     this.goBtn = h('button', { class: `btn go ${o.side === 'def' ? 'def' : ''}`, onclick: () => this.finish() },
       t(o.side === 'atk' ? 'deploy.go' : 'deploy.save'));
     top.insertBefore(this.goBtn, top.lastElementChild);
-    this.root.append(top, this.hint, this.panel, this.tray, this.app.slicer());
+    this.root.append(top, this.hint, this.panel, this.autoRow, this.tray, this.app.slicer());
     this.app.ui.append(this.root);
+    this.tray.addEventListener('scroll', () => this.trayFade(), { passive: true });
+    this.renderAuto();
     this.renderTray();
+    let seen = true;
+    try {
+      seen = localStorage.getItem(HINT_DEPLOY) === '1';
+    } catch {
+      /* storage blocked: skip the hint */
+    }
+    if (!seen) {
+      this.firstHint = h('div', { class: 'deploy-hint1' },
+        h('span', {}, t('deploy.hint.first')),
+        h('button', { class: 'hint-ok', onclick: () => this.dropFirstHint() }, t('hint.dismiss')));
+      this.root.append(this.firstHint);
+    }
+  }
+
+  private dropFirstHint(): void {
+    if (!this.firstHint) return;
+    try {
+      localStorage.setItem(HINT_DEPLOY, '1');
+    } catch {
+      /* ignore */
+    }
+    this.firstHint.remove();
+    this.firstHint = null;
+  }
+
+  /** C4 · Fades on whichever side of the tray has more cards out of view. */
+  private trayFade(): void {
+    const el = this.tray;
+    el.classList.toggle('fade-l', el.scrollLeft > 2);
+    el.classList.toggle('fade-r', el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+  }
+
+  /** C4 · Auto-posicionar: lay the bonde out the way the house plans do, then tweak by hand. */
+  private renderAuto(): void {
+    const ids: readonly (AtkTemplateId | DefTemplateId)[] = this.o.side === 'atk' ? ATK_TEMPLATES : DEF_TEMPLATES;
+    this.autoRow.replaceChildren(
+      h('span', { class: 'k' }, t('deploy.auto')),
+      ...ids.map((id) => h('button', {
+        class: this.autoTpl === id ? 'on' : '',
+        onclick: () => this.autoPlace(id),
+      }, t(`tpl.${id}`))));
+  }
+
+  private autoPlace(id: AtkTemplateId | DefTemplateId): void {
+    const g = this.app.grid;
+    const tpl = this.o.side === 'atk' ? aiAttackPlan(g, id as AtkTemplateId) : defensePlan(g, id as DefTemplateId);
+    const pick = assignTemplate(this.o.squads, tpl.squads, (p, kit, taken) =>
+      !!p.reserve || (this.zone.has(p.anchor) && !g.blocked[p.anchor] && !this.stuck(p.anchor, kit) && !taken.has(p.anchor)));
+    this.o.squads.forEach((sq, si) => {
+      const p = pick[si];
+      if (!p) {
+        // Nowhere left on this plan: they wait as Reforço.
+        sq.anchor = -1;
+        sq.reserve = true;
+        return;
+      }
+      sq.reserve = !!p.reserve;
+      sq.anchor = p.reserve ? -1 : p.anchor;
+      sq.facing = p.facing;
+      sq.posture = p.posture;
+      const hero = sq.heroes[0];
+      sq.trigger = p.trigger && (p.trigger.action !== 'momento' || hero?.momento) ? { ...p.trigger } : undefined;
+      sq.barricadeCell = sq.kit === 'barricadeiro' ? p.barricadeCell : undefined;
+    });
+    this.autoTpl = id;
+    this.dropFirstHint();
+    this.renderAuto();
+    this.changed();
   }
 
   private renderTray(): void {
@@ -98,6 +201,7 @@ export class DeployScreen {
       this.tray.append(card);
     });
     this.goBtn.disabled = !this.o.squads.some((s) => s.anchor >= 0);
+    this.trayFade();
   }
 
   private select(i: number): void {
@@ -224,6 +328,11 @@ export class DeployScreen {
       if (!clash) {
         sq.anchor = node;
         sq.reserve = false;
+        this.dropFirstHint();
+        if (this.autoTpl) {
+          this.autoTpl = null;
+          this.renderAuto();
+        }
         this.changed();
         return;
       }

@@ -416,9 +416,11 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   // ---- pick / highlight tiles, one per standable node
   const tileGeo = new THREE.PlaneGeometry(0.92, 0.92);
   tileGeo.rotateX(-Math.PI / 2);
-  const tiles = new THREE.InstancedMesh(tileGeo, new THREE.MeshBasicMaterial({
+  const tileMat = new THREE.MeshBasicMaterial({
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, clippingPlanes: clipping, toneMapped: false,
-  }), g.nodes.length);
+  });
+  const tileUniforms = applyTileLook(tileMat);
+  const tiles = new THREE.InstancedMesh(tileGeo, tileMat, g.nodes.length);
   {
     const p = new THREE.Vector3();
     const black = new THREE.Color(0, 0, 0);
@@ -483,6 +485,8 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
     lastT = t;
     view.calm = calm;
     mats.lights.uTime.value = t;
+    tileUniforms.uTime.value = t;
+    tileUniforms.uCalm.value = calm ? 1 : 0;
     if (pontoRing) {
       pontoState = view.phase === 'result' ? view.owner : view.battle?.ponto ?? 'def';
       pontoRing.update(t, dt, pontoState, calm);
@@ -754,4 +758,32 @@ function coneMaterial(clipping: THREE.Plane[]): THREE.ShaderMaterial {
     side: THREE.DoubleSide,
     toneMapped: false,
   });
+}
+
+/**
+ * C4 · Deploy tiles read as a tactical grid: crisp corner brackets over a soft fill that breathes (steady under
+ * "reduzir flashes"). The colour still comes from the per-node instance colour (black = off: additive, invisible).
+ */
+export function applyTileLook(mat: THREE.MeshBasicMaterial): { uTime: { value: number }; uCalm: { value: number } } {
+  const uniforms = { uTime: { value: 0 }, uCalm: { value: 0 } };
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uniforms.uTime;
+    shader.uniforms.uCalm = uniforms.uCalm;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vTileUv;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTileUv = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vTileUv;\nuniform float uTime;\nuniform float uCalm;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec2 d = abs(vTileUv - 0.5) * 2.0;
+        float edge = max(d.x, d.y);
+        float band = smoothstep(0.76, 0.82, edge) * (1.0 - smoothstep(0.95, 1.0, edge));
+        float bracket = band * step(0.46, min(d.x, d.y));
+        float pulse = mix(0.78 + 0.22 * sin(uTime * 3.4), 1.0, uCalm);
+        diffuseColor.rgb *= bracket * 1.7 + (1.0 - bracket) * 0.6 * pulse;
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'vulgo-tile';
+  return uniforms;
 }

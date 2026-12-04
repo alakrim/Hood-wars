@@ -98,7 +98,7 @@ export class App {
   readonly ui: HTMLElement;
   settings: Settings;
   onTap: ((x: number, y: number) => void) | null = null;
-  private current: { destroy(): void } | null = null;
+  private current: { destroy(): void; onKey?(e: KeyboardEvent): boolean } | null = null;
 
   constructor(private stageEl: HTMLElement, ui: HTMLElement) {
     this.ui = ui;
@@ -112,11 +112,36 @@ export class App {
     this.stage.applyPreset(presetFor(this.tod));
     this.stage.world.setView({ tod: this.tod });
     this.listenTaps(stageEl);
+    window.addEventListener('keydown', (e) => this.onKey(e));
     if (new URLSearchParams(location.search).get('mode') === 'campaign') {
       void this.startCampaign(false);
     } else {
       this.menu();
     }
+  }
+
+  /**
+   * C4 · Keyboard: Escape closes the topmost dismissable window — a modal, the Memorial or the Resenha — by its ✕,
+   * or a tap on its backdrop; a `.sticky` modal stays. Everything else goes to the screen. Typing is left alone.
+   */
+  private onKey(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tgt = e.target as HTMLElement | null;
+    const typing = !!tgt && ((tgt.tagName === 'INPUT' && !/^(range|checkbox|radio|button)$/.test((tgt as HTMLInputElement).type))
+      || tgt.tagName === 'TEXTAREA' || tgt.tagName === 'SELECT' || tgt.isContentEditable);
+    if (typing) return;
+    if (e.key === 'Escape') {
+      const modals = this.ui.querySelectorAll<HTMLElement>('.modal:not(.sticky), .memorial, .resenha');
+      const top = modals[modals.length - 1];
+      if (top) {
+        const x = top.querySelector<HTMLElement>('.modal-head .iconbtn, .head .iconbtn');
+        if (x) x.click();
+        else top.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        e.preventDefault();
+        return;
+      }
+    }
+    if (this.current?.onKey?.(e)) e.preventDefault();
   }
 
   /** Switch playable block without creating a second live WebGL context. */

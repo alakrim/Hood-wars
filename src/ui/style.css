@@ -27,7 +27,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 #ui { position: absolute; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
 #ui .passthru { pointer-events: none; }
-#ui .passthru > :not(.labels):not(.topbar):not(.radio):not(.camp-banner-host):not(.momento-beat) { pointer-events: auto; }
+#ui .passthru > :not(.labels):not(.topbar):not(.radio):not(.camp-banner-host):not(.momento-beat):not(.stinger-host):not(.nohit) { pointer-events: auto; }
 button { font-family: var(--display); color: var(--text); cursor: pointer; border: none; touch-action: manipulation; }
 button:disabled { opacity: 0.35; cursor: default; }
 
@@ -417,3 +417,128 @@ button:disabled { opacity: 0.35; cursor: default; }
 @keyframes momento-beat { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes momento-calm { 0% { opacity: 0.35; } 100% { opacity: 0; } }
 .radio div.momento { font-family: var(--display); font-weight: 800; font-size: 16px; letter-spacing: 0.04em; border-left: 2px solid var(--sodium); color: #ffe2a8; }
+
+/* ---------- C4 · menus, campaign HUD, keyboard ---------- */
+/* Gun Wall art: an inline SVG silhouette on a dark felt strip. */
+.gun-art-wrap { position: relative; margin: 2px -2px 0; padding: 4px 6px; border-radius: 3px; background: linear-gradient(180deg, rgba(10, 12, 16, 0.55), rgba(26, 28, 34, 0.35)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), inset 0 -8px 14px rgba(0, 0, 0, 0.35); }
+.gun-art { display: block; width: 100%; height: auto; aspect-ratio: 240 / 72; max-height: 76px; }
+.gun-card.legend .gun-art-wrap { background: linear-gradient(180deg, rgba(48, 32, 8, 0.55), rgba(20, 14, 6, 0.4)); box-shadow: inset 0 0 0 1px rgba(242, 163, 58, 0.22), inset 0 -8px 14px rgba(0, 0, 0, 0.35); }
+.gun-card.seized .gun-art-wrap { background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0 6px, transparent 6px 12px), rgba(14, 14, 14, 0.5); }
+.gun-card.market .gun-art-wrap { opacity: 0.9; }
+
+/* Campaign top bar: Atenção and Dono meters that open a short explanation, and the route legend. */
+.camp-top > :not(.spacer) { flex: none; }
+.pop-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; font-family: var(--display); font-weight: 700; font-size: 14px; color: var(--text); letter-spacing: 0.02em; white-space: nowrap; cursor: pointer; }
+.pop-btn .k { color: var(--muted); font-weight: 600; }
+.pop-btn.open { border-color: var(--sodium); }
+.meter { position: relative; display: inline-block; width: 44px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: visible; vertical-align: middle; }
+.meter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: #c9c3b8; }
+.meter u { position: absolute; top: -2px; bottom: -2px; width: 1px; margin-left: -0.5px; background: rgba(255, 255, 255, 0.45); text-decoration: none; }
+.meter u.past { background: #fff; }
+.camp-atc.mid .meter i { background: var(--warn); }
+.camp-atc.hi .meter i { background: var(--bad); }
+.camp-atc.hi b { color: #ffb3aa; }
+.camp-dono .topo { color: #6f6b63; font-weight: 600; }
+.camp-dono .topo.on { color: var(--sodium); }
+.camp-dono .dots { display: inline-flex; gap: 3px; }
+.camp-dono .dots i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid #8a857b; }
+.camp-dono .dots i.on { background: var(--sodium); border-color: var(--sodium); }
+.camp-dono.near { border-color: rgba(242, 163, 58, 0.5); }
+.camp-leg { width: 26px; height: 26px; padding: 0; justify-content: center; border-radius: 50%; font-size: 15px; }
+.camp-pop { position: absolute; z-index: 12; display: none; width: min(300px, 80vw); background: var(--panel-solid); border: 1px solid var(--line); border-top: 2px solid var(--sodium); border-radius: 4px; padding: 8px 10px; font-size: 12.5px; color: #d8d2c6; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6); }
+.camp-pop.on { display: block; }
+.camp-pop > b { display: block; font-family: var(--display); font-size: 16px; letter-spacing: 0.03em; color: var(--text); margin-bottom: 4px; }
+.camp-pop p { margin: 0; line-height: 1.35; }
+.leg-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; line-height: 1.25; }
+.leg-row b { color: var(--text); }
+.leg-sw { flex: none; display: inline-flex; }
+
+/* Sector panel: a header that folds it away and a body that scrolls, with a fade while there's more below. */
+.camp-panel { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.camp-panel-head { display: flex; align-items: flex-start; gap: 6px; padding: 8px 6px 4px 9px; }
+.camp-panel-head .ph-text { flex: 1; min-width: 0; }
+.camp-panel-head .desc { margin-bottom: 0; }
+.panel-tog { flex: none; width: 28px; height: 26px; margin: -2px -2px 0 0; border-radius: 3px; background: rgba(255, 255, 255, 0.05); color: var(--muted); font-size: 14px; }
+.camp-panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 9px 10px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) transparent; }
+.camp-panel-body::-webkit-scrollbar { width: 3px; }
+.camp-panel-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 2px; }
+.camp-panel.collapsed .camp-panel-body { display: none; }
+.camp-panel.collapsed .camp-panel-head { padding-bottom: 7px; }
+.camp-panel::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 26px; pointer-events: none; border-radius: 0 0 5px 5px; background: linear-gradient(180deg, rgba(9, 11, 17, 0), rgba(9, 11, 17, 0.96)); opacity: 0; transition: opacity 0.15s; }
+.camp-panel.more::after { opacity: 1; }
+.heat-row { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; font-size: 11px; }
+.heat-row .k { color: var(--muted); }
+.heat-row .meter { flex: 1; width: auto; height: 6px; }
+.heat-row .meter i { background: linear-gradient(90deg, #8a6a3a, var(--sodium)); }
+.heat-row.op .meter i { background: linear-gradient(90deg, var(--sodium), #ff6a3d); }
+.heat-row.occ .meter i { background: linear-gradient(90deg, #ff6a3d, var(--bad)); }
+.heat-row b { font-family: var(--display); font-size: 13px; min-width: 18px; text-align: right; }
+.heat-row.op b, .heat-row.occ b { color: #ffb3aa; }
+.heat-cap { font-size: 9.5px; color: #77736b; letter-spacing: 0.03em; margin: 1px 0 2px; }
+
+/* First-time hints: one line, dismissed for good. */
+.camp-hint, .deploy-hint1 { position: absolute; z-index: 9; display: flex; align-items: center; gap: 10px; max-width: min(420px, 56vw); background: rgba(34, 24, 8, 0.94); border: 1px solid var(--sodium); border-radius: 4px; padding: 7px 8px 7px 11px; font-size: 13px; color: #f4e6c8; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5); }
+.camp-hint { left: calc(12px + var(--safe-l)); top: calc(50px + var(--safe-t)); }
+.hint-ok { flex: none; background: var(--sodium); color: #1b1206; font-weight: 800; font-size: 12px; letter-spacing: 0.05em; padding: 5px 10px; border-radius: 3px; text-transform: uppercase; }
+
+/* Stingers: letterbox bars slide in, the title settles, then it all goes. Never takes a touch. */
+.stinger-host { position: absolute; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+.stinger { position: absolute; inset: 0; --tone: var(--sodium); animation: st-life var(--dur, 1600ms) linear forwards; }
+.stinger .bar { position: absolute; left: 0; right: 0; height: 11vh; background: #050608; }
+.stinger .bar.top { top: 0; transform: translateY(-100%); animation: st-bar-top var(--dur, 1600ms) cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+.stinger .bar.bottom { bottom: 0; transform: translateY(100%); animation: st-bar-bot var(--dur, 1600ms) cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+.stinger .st-text { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 0; background: linear-gradient(90deg, transparent, rgba(5, 6, 8, 0.78) 18%, rgba(5, 6, 8, 0.78) 82%, transparent); border-top: 1px solid var(--tone); border-bottom: 1px solid var(--tone); }
+.stinger .st-text b { text-transform: uppercase; font-family: var(--display); font-weight: 800; font-size: clamp(26px, 8vh, 44px); letter-spacing: 0.16em; color: #f4ede0; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); animation: st-track var(--dur, 1600ms) cubic-bezier(0.2, 0.7, 0.2, 1) forwards; text-align: center; padding: 0 16px; }
+.stinger .st-text span { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--tone); text-align: center; padding: 0 16px; }
+.stinger.baque, .stinger.baileBroken { --tone: #ff6a3d; }
+.stinger.operacao, .stinger.ocupacao { --tone: #9fb4d8; }
+.stinger.convoy { --tone: var(--ok); }
+.stinger.calm, .stinger.calm .bar, .stinger.calm .st-text b { animation-name: st-life; }
+.stinger.calm .bar { transform: none; }
+@keyframes st-life { 0% { opacity: 0; } 10% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes st-bar-top { 0% { transform: translateY(-100%); } 16% { transform: translateY(0); } 84% { transform: translateY(0); } 100% { transform: translateY(-100%); } }
+@keyframes st-bar-bot { 0% { transform: translateY(100%); } 16% { transform: translateY(0); } 84% { transform: translateY(0); } 100% { transform: translateY(100%); } }
+@keyframes st-track { 0% { letter-spacing: 0.3em; opacity: 0; } 22% { letter-spacing: 0.16em; opacity: 1; } 100% { letter-spacing: 0.13em; opacity: 1; } }
+
+/* Deploy: Auto-posicionar above the tray, scroll fades on the tray, the first-time line. */
+.auto-row { position: absolute; left: calc(78px + var(--safe-l)); bottom: calc(92px + var(--safe-b)); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; max-width: calc(100% - 78px - 330px); }
+.auto-row .k { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; background: var(--panel); padding: 5px 7px; border-radius: 3px; }
+.auto-row button { background: var(--panel); border: 1px solid var(--line); border-radius: 3px; padding: 5px 9px; font-family: var(--display); font-weight: 700; font-size: 13.5px; letter-spacing: 0.03em; color: var(--text); }
+.auto-row button.on { border-color: var(--sodium); color: var(--sodium); background: rgba(40, 28, 10, 0.9); }
+.tray.fade-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+.tray.fade-l { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
+.tray.fade-l.fade-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+.deploy-hint1 { left: calc(56px + var(--safe-l)); top: calc(92px + var(--safe-t)); }
+
+/* Battle keys (desktop only) and the pause veil. `.nohit` overlays never take a touch. */
+.kbd-hints { display: none; position: absolute; right: calc(12px + var(--safe-r)); top: calc(46px + var(--safe-t)); font-size: 11px; letter-spacing: 0.04em; color: #8a857b; background: rgba(9, 11, 17, 0.55); padding: 3px 8px; border-radius: 3px; }
+@media (hover: hover) and (pointer: fine) { .kbd-hints { display: block; } }
+.pause-veil { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; background: rgba(5, 6, 8, 0.35); font-family: var(--display); font-weight: 800; font-size: 34px; letter-spacing: 0.24em; color: #f4ede0; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); }
+.pause-veil.on { display: flex; }
+
+/* Narrow landscape (phones): the campaign bar tightens so everything fits on one line, English included. */
+@media (max-width: 940px) {
+  .camp-top { gap: 5px; }
+  .camp-top .title-chip { font-size: 15px; padding: 5px 7px; }
+  .camp-top .chip, .camp-top .cam-toggle { padding-left: 7px; padding-right: 7px; }
+  .camp-top .cam-toggle { font-size: 13px; letter-spacing: 0.03em; }
+  .camp-top .iconbtn { width: 32px; }
+  .camp-res { font-size: 14px; }
+  .pop-btn { font-size: 13px; gap: 5px; }
+  .camp-top .meter { width: 32px; }
+}
+/* Portrait: the bar wraps, the sector panel becomes a bottom sheet above FECHAR TURNO. Its top follows the bar's
+   real height (--camp-top-h, set by the screen). */
+@media (orientation: portrait) {
+  .camp-top { flex-wrap: wrap; row-gap: 4px; }
+  .camp-top .spacer { display: none; }
+  .camp-panel { left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); width: auto; top: auto; bottom: calc(62px + var(--safe-b)); max-height: 42vh; }
+  .camp-hint { top: calc(var(--camp-top-h, 44px) + 6px); max-width: calc(100vw - 24px); }
+  .camp-orders { max-width: calc(100vw - 190px); }
+  .stinger .st-text b { letter-spacing: 0.08em; }
+  .auto-row { left: calc(74px + var(--safe-l)); bottom: calc(92px + var(--safe-b)); max-width: calc(100% - 86px); }
+  .deploy-hint1 { left: calc(74px + var(--safe-l)); top: calc(134px + var(--safe-t)); max-width: calc(100vw - 90px); }
+  .topbar { gap: 6px; padding-left: calc(8px + var(--safe-l)); padding-right: calc(8px + var(--safe-r)); }
+  .topbar .btn.go { font-size: 17px; padding: 7px 13px; }
+  .topbar .timer { font-size: 22px; min-width: 58px; padding: 2px 8px; }
+}

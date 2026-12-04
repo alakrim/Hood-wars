@@ -48,6 +48,8 @@ export class BattleScreen {
   private speed = 1;
   private now = 0;
   private selected = -1;
+  private paused = false;
+  private pauseEl = h('div', { class: 'pause-veil nohit' }, t('hud.paused'));
   private refacing: number;
   private endAt = -1;
   private lastRadio: Record<string, number> = {};
@@ -135,7 +137,8 @@ export class BattleScreen {
       h('button', { class: 'iconbtn', onclick: () => this.quit(), 'aria-label': 'menu' }, '✕'),
     );
     this.top = top;
-    this.root.append(this.labels.el, this.beat, top, this.radio, this.app.slicer());
+    this.root.append(this.labels.el, this.beat, top, this.radio, this.app.slicer(), this.pauseEl,
+      h('div', { class: 'kbd-hints nohit' }, t(this.o.replay ? 'kbd.hints' : 'kbd.hints.live')));
 
     if (this.o.live) {
       const calls = h('div', { class: 'calls' }, this.rojoes);
@@ -171,6 +174,34 @@ export class BattleScreen {
       this.root.append(this.refaceBox);
     }
     this.app.ui.append(this.root);
+  }
+
+  /** C4 · Desktop keys: Space pause, 1/2/3 speed (replays), D Director Cam, Esc lets go of the selected squad. */
+  onKey(e: KeyboardEvent): boolean {
+    if (e.repeat) return false;
+    const k = e.key;
+    if (k === ' ' || k === 'Spacebar') {
+      if (this.b.result) return false;
+      this.paused = !this.paused;
+      this.pauseEl.classList.toggle('on', this.paused);
+      return true;
+    }
+    if ((k === '1' || k === '2' || k === '3') && this.o.replay) {
+      const i = Number(k) - 1;
+      const btn = this.top?.querySelectorAll<HTMLElement>('.speed button')[i];
+      if (btn) this.setSpeed([1, 2, 4][i], btn);
+      return true;
+    }
+    if (k === 'd' || k === 'D') {
+      if (!this.directorBtn || this.directorBtn.disabled) return false;
+      this.directorBtn.click();
+      return true;
+    }
+    if (k === 'Escape' && this.selected >= 0) {
+      this.selected = -1;
+      return true;
+    }
+    return false;
   }
 
   private setSpeed(s: number, el: HTMLElement): void {
@@ -240,7 +271,7 @@ export class BattleScreen {
         if (this.refaceBox) (this.refaceBox.querySelector('button') as HTMLButtonElement).textContent = `${t('deploy.turn')} ${COMPASS[q.facing]} · ${this.names[q.idx]}`;
       }
     } else if (!b.result) {
-      this.acc += dt * this.speed * this.timeScale(time);
+      if (!this.paused) this.acc += dt * this.speed * this.timeScale(time);
       let steps = 0;
       while (this.acc >= 1 / TICK_HZ && steps < 8 * Math.ceil(this.speed) && !b.result) {
         b.step();

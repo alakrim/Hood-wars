@@ -38,6 +38,8 @@ import {
   COSTS,
   createCampaign,
   denunciaTraceChance,
+  DONO_SECTOR_TARGET,
+  DONO_STREAK_TARGET,
   linkOtherEnd,
   linksOfSector,
   mapDefKey,
@@ -58,7 +60,7 @@ import {
   type OperacaoPosture,
   type StrategicOrder,
 } from '../sim/strategic/index';
-import { StrategicView } from '../render/strategic';
+import { LINK_HEX, StrategicView } from '../render/strategic';
 import { presetFor } from '../render/timeOfDay';
 import { t } from '../i18n';
 import { h } from './dom';
@@ -66,6 +68,7 @@ import { showArsenalModal } from './arsenal';
 import { showHeroesModal } from './heroesModal';
 import { showMemorial } from './memorial';
 import { loadCampaign, saveCampaign, type CampaignSave } from './storage';
+import { StingerHost, stingersFor, stingSnapshot, type Sting, type StingSnapshot } from './stinger';
 import type { App } from './app';
 import type { CampaignResultInfo } from './result';
 
@@ -74,6 +77,40 @@ const PLAYER_FACTION: FactionId = 'bonde';
 const AI_FACTION: FactionId = 'firma';
 const RECRUIT_KITS: readonly KitId[] = ['cria', 'olheiro', 'contencao', 'barricadeiro'];
 const POSTURES: readonly OperacaoPosture[] = ['entocar', 'dispersar', 'segurar'];
+const LINK_KINDS: readonly LinkKind[] = ['acesso', 'beco', 'pinguela', 'laje', 'trilha'];
+
+/** C4 · A thin meter with threshold ticks (Atenção 20/45, Calor 60/90). */
+function meter(v: number, ticks: readonly number[]): HTMLElement {
+  const pct = Math.max(0, Math.min(100, v));
+  return h('span', { class: 'meter' },
+    h('i', { style: `width:${pct}%` }),
+    ...ticks.map((x) => h('u', { class: v >= x ? 'past' : '', style: `left:${x}%` })));
+}
+
+/** C4 · A route's look on the morro, as a little line for the legend. */
+function linkSwatch(k: LinkKind): HTMLElement {
+  const st = LINK_HEX[k];
+  const w = Math.max(2, Math.round(st.width * 16));
+  const span = h('span', { class: 'leg-sw' });
+  span.innerHTML = `<svg width="34" height="10" viewBox="0 0 34 10" aria-hidden="true">${st.alt ? `<line x1="1" y1="5" x2="33" y2="5" stroke="${st.alt}" stroke-width="${w}"/>` : ''}<line x1="1" y1="5" x2="33" y2="5" stroke="${st.color}" stroke-width="${w}" stroke-dasharray="${st.alt ? '5 2' : '4 3'}"/></svg>`;
+  return span;
+}
+
+const HINT_CAMP = 'vulgo.hint.camp';
+const hintSeen = (key: string): boolean => {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return true;
+  }
+};
+const markHint = (key: string): void => {
+  try {
+    localStorage.setItem(key, '1');
+  } catch {
+    /* ignore */
+  }
+};
 
 export interface CampaignBundle {
   morro: MorroState;
@@ -81,6 +118,8 @@ export interface CampaignBundle {
   heroes: HeroRoster;
   /** A Confronto the player went into live and hasn't finished (C2: a reload can't erase it). */
   liveConfronto?: string;
+  /** C4 · What the stingers last announced (in memory only: a fresh load replays just the day card). */
+  sting?: StingSnapshot;
 }
 
 /** The way the attackers come up decides which plan they run (C2). */
@@ -178,6 +217,11 @@ export class CampaignScreen {
   private orderBar = h('div', { class: 'camp-orders' });
   private actionBar = h('div', { class: 'camp-actions' });
   private bannerHost = h('div', { class: 'camp-banner-host' });
+  private pop = h('div', { class: 'camp-pop' });
+  private popKey: 'atc' | 'dono' | 'legend' | null = null;
+  private panelOpen = true;
+  private stingers: StingerHost;
+  private hint: HTMLElement | null = null;
 
   private view: StrategicView;
   private selectedId: string | null = 'boca-sul';
@@ -193,14 +237,32 @@ export class CampaignScreen {
 
     const pose = this.view.overviewPose();
     this.app.stage.controls.autoRotate = false;
-    this.app.stage.controls.target.copy(pose.target).add(new THREE.Vector3(2.4, 0, 0));
-    this.app.stage.camera.position.copy(pose.position).add(new THREE.Vector3(2.8, 2.0, 2.5));
+    // C4 (C1 framing): slide the morro left by the share of the screen the sector panel covers, so the badges on
+    // the right (the Firma's side) clear it. Tuned at 844 px wide, where the panel takes ~31%.
+    // In portrait the panel is a bottom sheet instead: no slide, but step back so more of the morro is in frame.
+    const w = Math.max(320, this.app.ui.clientWidth || window.innerWidth);
+    const hgt = Math.max(320, this.app.ui.clientHeight || window.innerHeight);
+    const portrait = hgt > w;
+    const k = portrait ? 0 : Math.min(1.15, ((Math.min(256, w * 0.33) + 10) / w) / 0.315);
+    const ctl = this.app.stage.controls;
+    const cam = this.app.stage.camera;
+    ctl.target.copy(pose.target).add(new THREE.Vector3(5.0 * k, 0, 0));
+    cam.position.copy(pose.position).add(new THREE.Vector3(5.4 * k, 2.6, 3.2));
+    if (portrait) {
+      // The sheet starts folded so the whole morro shows; tapping a sector opens it.
+      this.panelOpen = false;
+      ctl.target.z += 2.5;
+      cam.position.sub(ctl.target).multiplyScalar(Math.min(1.9, 1.05 / (w / hgt))).add(ctl.target);
+    }
     this.app.stage.controls.update();
     this.app.stage.camera.updateMatrixWorld();
 
     this.buildBadges();
-    this.root.append(this.badgesEl, this.hudTop, this.inspector, this.orderBar, this.actionBar, this.bannerHost);
+    this.stingers = new StingerHost(() => this.app.settings.flashes);
+    this.root.append(this.badgesEl, this.hudTop, this.inspector, this.orderBar, this.actionBar, this.bannerHost, this.pop, this.stingers.el);
     this.app.ui.append(this.root);
+    window.addEventListener('pointerdown', this.onDocDown, true);
+    if (this.morro.turn === 1 && this.morro.phase === 'orders' && !hintSeen(HINT_CAMP)) this.showHint();
 
     this.app.onTap = (x, y) => this.onTapCanvas(x, y);
     this.unhook = this.app.stage.onFrame((dt) => this.frame(dt));
@@ -241,6 +303,7 @@ export class CampaignScreen {
           e.stopPropagation();
           if (this.diving) return;
           this.selectedId = def.id;
+          this.panelOpen = true;
           this.syncAll();
         },
       });
@@ -257,6 +320,7 @@ export class CampaignScreen {
     const hit = this.view.pickSector(ndcX, ndcY, this.app.stage.camera);
     if (hit) {
       this.selectedId = hit;
+      this.panelOpen = true;
       this.syncAll();
     }
   }
@@ -355,6 +419,94 @@ export class CampaignScreen {
     this.renderActionBar();
     this.renderBanner();
     this.projectBadges();
+    this.announce();
+  }
+
+  /** C4 · Stingers for whatever changed since the player last looked. */
+  private announce(): void {
+    const due = stingersFor(this.bundle.sting, this.morro);
+    this.bundle.sting = stingSnapshot(this.morro);
+    if (due.length === 0 || this.diving) return;
+    this.stingers.push(due.map((s) => this.stingView(s)));
+  }
+
+  private stingView(s: Sting): { kind: Sting['kind']; title: string; sub?: string } {
+    if (s.kind === 'day') return { kind: 'day', title: t('sting.day', { day: s.params.day, tod: t(`tod.${s.params.tod}`) }) };
+    if (s.kind === 'baque') return { kind: 'baque', title: t('sting.baque'), sub: t('sting.baque.sub', { n: s.params.n }) };
+    return { kind: s.kind, title: t(`sting.${s.kind}`), sub: s.where?.length ? s.where.join(' · ') : undefined };
+  }
+
+  /** C4 · First turn ever: one line on how a turn works, until it's dismissed or the turn is closed. */
+  private showHint(): void {
+    const close = () => {
+      markHint(HINT_CAMP);
+      this.hint?.remove();
+      this.hint = null;
+    };
+    this.hint = h('div', { class: 'camp-hint' },
+      h('span', {}, t('camp.hint.first')),
+      h('button', { class: 'hint-ok', onclick: close }, t('hint.dismiss')));
+    this.root.append(this.hint);
+  }
+
+  /** Closes the popover on a touch anywhere else (the touch still lands). */
+  private onDocDown = (e: PointerEvent): void => {
+    if (!this.popKey) return;
+    const tgt = e.target as Element | null;
+    if (tgt && (this.pop.contains(tgt) || tgt.closest?.('[data-pop]'))) return;
+    // Don't rebuild the bar here: the button under this touch must survive until its click.
+    this.popKey = null;
+    for (const b of this.hudTop.querySelectorAll('[data-pop]')) {
+      b.classList.remove('open');
+      b.setAttribute('aria-expanded', 'false');
+    }
+    this.renderPop();
+  };
+
+  /** C4 · Escape folds the popover away first. */
+  onKey(e: KeyboardEvent): boolean {
+    if (e.key === 'Escape' && this.popKey) {
+      this.popKey = null;
+      this.renderTopBar();
+      return true;
+    }
+    return false;
+  }
+
+  private togglePop(key: 'atc' | 'dono' | 'legend'): void {
+    this.popKey = this.popKey === key ? null : key;
+    this.renderTopBar();
+  }
+
+  private renderPop(): void {
+    const key = this.popKey;
+    this.pop.innerHTML = '';
+    this.pop.className = `camp-pop ${key ? `on ${key}` : ''}`;
+    if (!key) return;
+    const f = this.morro.factions[PLAYER_FACTION];
+    if (key === 'legend') {
+      this.pop.append(h('b', {}, t('camp.legend')),
+        ...LINK_KINDS.map((k) => h('div', { class: 'leg-row' }, linkSwatch(k),
+          h('span', {}, h('b', {}, t(`camp.link.${k}`)), ' ', t(`camp.link.${k}.d`)))));
+    } else if (key === 'atc') {
+      this.pop.append(h('b', {}, t('camp.atencao')), h('p', {}, t('camp.atencao.d', { n: this.morro.atencao })));
+    } else {
+      this.pop.append(h('b', {}, t('camp.dono', { n: this.heldCount(), target: DONO_SECTOR_TARGET })),
+        h('p', {}, t('camp.dono.d', { target: DONO_SECTOR_TARGET, streak: Math.min(f.donoStreak, DONO_STREAK_TARGET), need: DONO_STREAK_TARGET })));
+    }
+    const trig = this.hudTop.querySelector<HTMLElement>(`[data-pop="${key}"]`);
+    if (trig) {
+      const rr = this.root.getBoundingClientRect();
+      const tr = trig.getBoundingClientRect();
+      const w = this.pop.offsetWidth || 260;
+      const left = Math.max(8, Math.min(rr.width - w - 8, tr.left - rr.left));
+      this.pop.style.left = `${left}px`;
+      this.pop.style.top = `${tr.bottom - rr.top + 6}px`;
+    }
+  }
+
+  private heldCount(): number {
+    return MORRO_LADEIRA_TORTA.sectors.filter((s) => this.morro.sectors[s.id]?.owner === PLAYER_FACTION).length;
   }
 
   private renderTopBar(): void {
@@ -362,10 +514,22 @@ export class CampaignScreen {
     const pendingPerks = Object.values(this.bundle.heroes).some(
       (r) => r.faction === PLAYER_FACTION && (r.perkOffers?.length ?? 0) > 0,
     );
+    const atc = this.morro.atencao;
+    const held = this.heldCount();
+    const topo = this.morro.sectors['topo']?.owner === PLAYER_FACTION;
+    const streak = Math.min(f.donoStreak, DONO_STREAK_TARGET);
     this.hudTop.innerHTML = '';
     this.hudTop.append(
       h('div', { class: 'title-chip' }, t('camp.dayTod', { day: this.morro.day, tod: t(`tod.${this.morro.tod}`) })),
-      h('div', { class: 'chip camp-res' }, `R$ ${f.cash} · ${t('camp.mp', { n: f.manpower })} · 🔥 ${this.morro.atencao} · ★ ${f.respeito}`),
+      h('div', { class: 'chip camp-res' }, t('camp.res', { cash: f.cash, mp: t('camp.mp', { n: f.manpower }), resp: f.respeito })),
+      this.popBtn('atc', `camp-atc ${atc >= 45 ? 'hi' : atc >= 20 ? 'mid' : ''}`, t('camp.atencao.d', { n: atc }),
+        h('span', { class: 'k' }, t('camp.atencao')), meter(atc, [20, 45]), h('b', {}, String(atc))),
+      this.popBtn('dono', `camp-dono ${held >= DONO_SECTOR_TARGET && topo ? 'near' : ''}`,
+        t('camp.dono.d', { target: DONO_SECTOR_TARGET, streak, need: DONO_STREAK_TARGET }),
+        h('span', { class: 'k' }, t('camp.dono', { n: held, target: DONO_SECTOR_TARGET })),
+        h('span', { class: `topo ${topo ? 'on' : ''}` }, topo ? `★ ${t('camp.topo')}` : t('camp.topo')),
+        h('span', { class: 'dots' }, ...Array.from({ length: DONO_STREAK_TARGET }, (_, i) => h('i', { class: i < streak ? 'on' : '' })))),
+      this.popBtn('legend', 'camp-leg', t('camp.legend'), '?'),
       h('div', { class: 'spacer' }),
       h('button', {
         class: 'cam-toggle',
@@ -399,6 +563,18 @@ export class CampaignScreen {
       h('button', { class: 'cam-toggle', onclick: () => this.showChronicle() }, t('camp.btn.chronicle')),
       h('button', { class: 'iconbtn', onclick: () => this.app.menu(), 'aria-label': 'menu' }, '✕'),
     );
+    this.root.style.setProperty('--camp-top-h', `${this.hudTop.offsetHeight}px`);
+    this.renderPop();
+  }
+
+  private popBtn(key: 'atc' | 'dono' | 'legend', cls: string, title: string, ...kids: (Node | string)[]): HTMLElement {
+    return h('button', {
+      class: `chip pop-btn ${cls} ${this.popKey === key ? 'open' : ''}`,
+      'data-pop': key,
+      title,
+      'aria-expanded': this.popKey === key ? 'true' : 'false',
+      onclick: () => this.togglePop(key),
+    }, ...kids);
   }
 
   private addOrder(o: StrategicOrder): void {
@@ -408,13 +584,31 @@ export class CampaignScreen {
     this.syncAll();
   }
 
+  /** C4 · The sector panel: a header that folds it away, a body that scrolls (keeping its place between taps). */
   private renderInspector(): void {
+    const prevBody = this.inspector.querySelector<HTMLElement>('.camp-panel-body');
+    const keep = prevBody && this.inspector.dataset.sector === this.selectedId ? prevBody.scrollTop : 0;
     this.inspector.innerHTML = '';
     if (!this.selectedId || this.morro.phase !== 'orders') {
       this.inspector.style.display = 'none';
       return;
     }
     this.inspector.style.display = '';
+    this.inspector.dataset.sector = this.selectedId;
+    this.inspector.classList.toggle('collapsed', !this.panelOpen);
+    const body = h('div', { class: 'camp-panel-body' });
+    body.addEventListener('scroll', () => this.panelFade(body), { passive: true });
+    this.fillInspector(body);
+    body.scrollTop = keep;
+    this.panelFade(body);
+  }
+
+  private panelFade(body: HTMLElement): void {
+    this.inspector.classList.toggle('more', this.panelOpen && body.scrollHeight - body.scrollTop - body.clientHeight > 4);
+  }
+
+  private fillInspector(body: HTMLElement): void {
+    if (!this.selectedId) return;
     const def = sectorDefById(MORRO_LADEIRA_TORTA, this.selectedId);
     const st = this.morro.sectors[def.id];
     const intel = computeIntel(this.morro, PLAYER_FACTION)[def.id];
@@ -431,22 +625,39 @@ export class CampaignScreen {
     const baileOn = (st.baileUntilTurn ?? 0) >= this.morro.turn;
     const convoysHere = visibleConvoys(this.morro, PLAYER_FACTION).filter((c) => c.sectorId === def.id);
     const meta = h('div', { class: 'camp-meta' },
-      h('span', {}, `${t('camp.heat')}: ${intel.heatVisible ? st.heat : '?'}`),
+      intel.heatVisible ? null : h('span', {}, `${t('camp.heat')}: ?`),
       h('span', {}, `${t('camp.com')}: ${isOwn ? t(`camp.com.${comunidadeTier(st.comunidade)}`) : t(`camp.intel.${intel.intelLevel}`)}`),
       h('span', {}, `${t('camp.pux')}: ${st.puxadinho}/2`));
     if (baileOn) meta.append(h('span', { style: 'color:#f2a33a' }, `🎵 ${t('camp.baileActive')}`));
     for (const c of convoysHere) {
       meta.append(h('span', { style: 'color:#7ee07a' }, `🚐 ${t('camp.convoyHere', { dest: sectorDefById(MORRO_LADEIRA_TORTA, c.destinationId).name })}`));
     }
-    const header = h('div', {},
-      h('h3', {}, def.name),
-      h('div', { class: 'desc' }, `${ownerText} · ${t(`camp.kind.${def.kind}`)}`),
-      meta);
-
-    this.inspector.append(header);
+    const head = h('div', { class: 'camp-panel-head' },
+      h('div', { class: 'ph-text' },
+        h('h3', {}, def.name),
+        h('div', { class: 'desc' }, `${ownerText} · ${t(`camp.kind.${def.kind}`)}`)),
+      h('button', {
+        class: 'panel-tog',
+        'aria-label': this.panelOpen ? t('camp.panel.hide') : t('camp.panel.show'),
+        'aria-expanded': this.panelOpen ? 'true' : 'false',
+        onclick: () => {
+          this.panelOpen = !this.panelOpen;
+          this.renderInspector();
+        },
+      }, this.panelOpen ? '▴' : '▾'));
+    // Calor against the two lines that matter: 60 brings the Operação, 90 the Ocupação.
+    const heatRow = intel.heatVisible
+      ? h('div', { class: `heat-row ${st.heat >= 90 ? 'occ' : st.heat >= 60 ? 'op' : ''}`, title: t('camp.heatBar.d', { n: st.heat }) },
+          h('span', { class: 'k' }, t('camp.heat')),
+          meter(st.heat, [60, 90]),
+          h('b', {}, String(st.heat)))
+      : null;
+    this.inspector.append(head, body);
+    body.append(meta);
+    if (heatRow) body.append(heatRow, h('div', { class: 'heat-cap' }, t('camp.heatBar.ticks')));
 
     if (isOwn && !occ) {
-      this.inspector.append(
+      body.append(
         h('div', { class: 'lbl' }, `${t('camp.squadsHere')} (${sqList.length})`),
         h('div', { class: 'camp-sqlist' },
           ...(sqList.length
@@ -472,7 +683,7 @@ export class CampaignScreen {
           },
         }, t('camp.defPlan.reset')));
       }
-      this.inspector.append(
+      body.append(
         h('div', { class: 'lbl' }, custom
           ? h('span', { class: 'plan-badge' }, `✎ ${t('camp.defPlan.custom')}`)
           : t('camp.defPlan.template', { name: t(`tpl.${st.defenseTemplate}`) })),
@@ -504,7 +715,7 @@ export class CampaignScreen {
         disabled: !validateOrder(this.morro, puxOrder, this.draftOrders).ok,
         onclick: () => this.addOrder(puxOrder),
       }, `${t('camp.act.puxadinho')} (R$${COSTS.puxadinho})`));
-      this.inspector.append(h('div', { class: 'lbl' }, t('camp.actionsLbl')), econ);
+      body.append(h('div', { class: 'lbl' }, t('camp.actionsLbl')), econ);
 
       // Recruit
       const rec = h('div', { class: 'camp-grid' });
@@ -515,7 +726,7 @@ export class CampaignScreen {
           onclick: () => this.addOrder(ro),
         }, `+ ${t(`kit.${kit}`)} (R$${COSTS.recruitCash[kit]})`));
       }
-      this.inspector.append(h('div', { class: 'lbl' }, t('camp.recruitLbl')), rec);
+      body.append(h('div', { class: 'lbl' }, t('camp.recruitLbl')), rec);
 
       // Move to adjacent owned sector
       const adjOwn = linksOfSector(MORRO_LADEIRA_TORTA, def.id)
@@ -540,7 +751,7 @@ export class CampaignScreen {
             onclick: () => this.addOrder(mo),
           }, `→ ${sectorDefById(MORRO_LADEIRA_TORTA, nb).name}`));
         }
-        if (mv.children.length > 0) this.inspector.append(h('div', { class: 'lbl' }, t('camp.moveLbl')), mv);
+        if (mv.children.length > 0) body.append(h('div', { class: 'lbl' }, t('camp.moveLbl')), mv);
       }
 
       // Operação posture when Heat is elevated
@@ -561,7 +772,7 @@ export class CampaignScreen {
             },
           }, t(`camp.posture.${p}`)));
         }
-        this.inspector.append(h('div', { class: 'lbl' }, t('camp.operacaoLbl')), posWrap);
+        body.append(h('div', { class: 'lbl' }, t('camp.operacaoLbl')), posWrap);
       }
     } else if (!occ) {
       // Hostile or neutral sector -> show Baque / Convoy Ambush / Denúncia options!
@@ -571,11 +782,11 @@ export class CampaignScreen {
       const rivalConvoy = convoysHere.find((c) => c.faction !== PLAYER_FACTION);
 
       if (baileOn) {
-        this.inspector.append(h('div', { class: 'note', style: 'color:#ff9c92' }, `⚠ ${t('camp.baileWarn')}`));
+        body.append(h('div', { class: 'note', style: 'color:#ff9c92' }, `⚠ ${t('camp.baileWarn')}`));
       }
 
       if (approaches.length === 0) {
-        this.inspector.append(h('div', { class: 'note' }, t('camp.noRoute')));
+        body.append(h('div', { class: 'note' }, t('camp.noRoute')));
       } else {
         const list = h('div', { class: 'camp-grid' });
         for (const { link, from } of approaches) {
@@ -615,7 +826,7 @@ export class CampaignScreen {
             onclick: () => this.addOrder(bo),
           }, `⚔ ${t('camp.baqueFrom', { from: fromName, n: send.length })} (${t(`camp.link.${link.kind}`)}${uphillTag})`));
         }
-        this.inspector.append(h('div', { class: 'lbl' }, t('camp.baqueLbl')), list);
+        body.append(h('div', { class: 'lbl' }, t('camp.baqueLbl')), list);
       }
 
       // Denúncia on visible rival sector (§5.8)
@@ -627,7 +838,7 @@ export class CampaignScreen {
             disabled: !validateOrder(this.morro, denOrder, this.draftOrders).ok,
             onclick: () => this.addOrder(denOrder),
           }, `📞 ${t('camp.act.denuncia', { cost: COSTS.denuncia, pct: tracePct })}`));
-        this.inspector.append(h('div', { class: 'lbl' }, t('camp.covertLbl')), denBox);
+        body.append(h('div', { class: 'lbl' }, t('camp.covertLbl')), denBox);
       }
     }
   }
@@ -683,6 +894,11 @@ export class CampaignScreen {
 
   private endTurn(): void {
     if (this.morro.phase !== 'orders') return;
+    if (this.hint) {
+      markHint(HINT_CAMP);
+      this.hint.remove();
+      this.hint = null;
+    }
     submitOrders(this.morro, PLAYER_FACTION, this.draftOrders);
     submitOrders(this.morro, AI_FACTION, planAiOrders(this.morro, AI_FACTION));
     this.draftOrders = [];
@@ -700,7 +916,7 @@ export class CampaignScreen {
       const w = this.morro.win;
       const won = w.winner === PLAYER_FACTION;
       this.bannerHost.append(
-        h('div', { class: 'modal' },
+        h('div', { class: 'modal sticky' },
           h('div', { class: 'card' },
             h('h2', {}, won ? t('camp.win.title') : t('camp.loss.title')),
             h('p', {}, t(`camp.win.${w.reason}`, { winner: t(`faction.${w.winner}`), turn: w.turn })),
@@ -908,6 +1124,8 @@ export class CampaignScreen {
 
   destroy(): void {
     this.unhook();
+    window.removeEventListener('pointerdown', this.onDocDown, true);
+    this.stingers.destroy();
     this.view.dive.cancel();
     this.app.stage.setStrategic(null);
     this.view.dispose();
