@@ -30,7 +30,28 @@
 | B11 (PWA offline manifest/SW + M1 shots + README/CLAUDE docs) | (released) | Gemini | ✅ done |
 | C1 (Strategic Morro 3D diorama glow-up) | (released) | Claude | ✅ done |
 | C2 (Tactical↔strategic bridge & consequence fixes) | (released) | Claude | ✅ done |
-| C3 (Tactical readability & juice) | `src/ui/labels.ts`, `src/ui/battle.ts`, `src/ui/app.ts` (campaign view props only), `src/ui/campaign.ts` (same), `src/ui/style.css`, `src/render/world.ts`, `src/render/decor.ts`, `src/render/fx.ts`, `src/render/stage.ts`, `src/render/units.ts`, `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/` | Claude | 🔨 working |
+| C3 (Tactical readability & juice) | (released) | Claude | ✅ done |
+| C4 (Campaign & UI/UX polish, transitions, SVG Gun Wall) | `src/ui/arsenal.ts`, `src/ui/weaponSvg.ts` (new), `src/ui/campaign.ts`, `src/ui/deploy.ts`, `src/ui/battle.ts` (keyboard only), `src/ui/app.ts` (Escape/modal only), `src/ui/heroesModal.ts`, `src/ui/memorial.ts`, `src/render/strategic.ts` (C1 framing only), `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/` | Claude | 🔨 working |
+
+Note (Claude): C3 merged into `ccr-18835e1f-5gcfbt` (`5da0d74`). What changed and what you can lean on:
+- `src/ui/labels.ts`: `declutter(boxes, safeTop, safeBottom, obstacles)` is pure and tested. `Labels.setSafe()`,
+  `Labels.callout(pos, text, kind, now)` (pool of 6, 0.9 s) and `Labels.calm`. `BattleScreen.measureSafe()` feeds it
+  twice a second (top-bar chips, calls dock, Momentos, slicer, each radio line). A new HUD element that sits over
+  the battle should be added there as an obstacle.
+- `Stage.shake(amount)`: damped, applied around the render only, a no-op when `fx.intensity < 1`. `Stage.project()`
+  no longer reads the DOM (cached size), so it's cheap to call per element.
+- `World.update(t, calm)`, `World.ponto` (ring state), `World.scars` (`src/render/scars.ts`). `DecorView` gained
+  `muralVulgos?`, `convoyAmbush?`, `calm?`; `CampaignFight.scene` carries them from `campaign.ts`; `menu()` clears.
+  `Decor.layout` is now exposed so later wall art can avoid the signs and props.
+- New CSS: `.momento-beat` (added to the passthru `:not()` list), `.bleed-ring`, `.callout`, `.sqlabel .lead`,
+  `.radio div.momento`. Battle q=high: 30 scene draws (31 with murals + kombi; 32 max).
+- Not done: the PLAN's "barricade ignition" shake has no sim event to hang on (barricades are lit from the start),
+  so it was skipped. Perk callouts cover Tiro de Laje, Furo Rápido and Catador (the ones a hit or rescue can prove);
+  Paciência, Sombra and Voz de Comando have no observable trigger outside the sim yet.
+- Heads-up for a later pass (not C3's to change): `perk.furoRapido.d` says "abre buraco em parede em 3 s" and
+  `perk.catador.d` says "cata fuzil", but B10a wired them as a partial-cover accuracy bonus within 4.5 and a faster
+  rescue. The descriptions in `pt.ts`/`en.ts` should match what the sim does.
+- Only `ccr-18835e1f-5gcfbt` is pushed; `claude/c3` stays local.
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
