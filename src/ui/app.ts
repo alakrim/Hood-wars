@@ -31,6 +31,8 @@ export interface CampaignFight {
   atk(grid: Grid): Plan;
   def(grid: Grid): Plan;
   moraleBonus?: Partial<Record<Side, number>>;
+  /** C3 · What the campaign left on this block: murals for the fallen, the ambushed kombi. Cosmetic only. */
+  scene?: { muralVulgos?: string[]; convoyAmbush?: boolean };
   /** The fight is on (after deploy): from here a reload or ✕ can't erase it. */
   onStart(): void;
   /** Backed out of the deploy screen, before a shot was fired. */
@@ -205,7 +207,7 @@ export class App {
     }
     this.camera('menu');
     this.stage.world.setBarricades([]);
-    this.stage.world.setView({ phase: 'deploy', tod: this.tod, battle: null, owner: 'def' });
+    this.stage.world.setView({ phase: 'deploy', tod: this.tod, battle: null, owner: 'def', muralVulgos: [], convoyAmbush: false });
     this.previewMenuBattle();
     const mapPick = h('div', { class: 'map-pick', role: 'group', 'aria-label': t('menu.map') },
       ...MAP_ORDER.map((id) => h('button', {
@@ -416,6 +418,7 @@ export class App {
     const { brief, playerSide } = f;
     this.clear();
     this.rebuildStage(brief.mapDef, brief.tod);
+    this.stage.world.setView({ muralVulgos: f.scene?.muralVulgos ?? [], convoyAmbush: !!f.scene?.convoyAmbush });
     const atkPlan = f.atk(this.grid);
     const defPlan = f.def(this.grid);
     let done = false;

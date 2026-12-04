@@ -785,6 +785,10 @@ export class CampaignScreen {
       atk: setup.atk,
       def: setup.def,
       moraleBonus: { atk: setup.morale.atk.total, def: setup.morale.def.total },
+      scene: {
+        muralVulgos: [...(this.bundle.morro.sectors[brief.confronto.sectorId]?.muralVulgos ?? [])],
+        convoyAmbush: !!brief.confronto.convoyId,
+      },
       onStart: () => {
         this.bundle.liveConfronto = brief.confronto.id;
         void this.autosave();

@@ -36,6 +36,12 @@ export class Stage {
   private timer = new THREE.Timer();
   private onResize = () => this.resize();
   private tileColors: THREE.Color[];
+  /** C3 · Camera shake "trauma" (0..1), decaying; applied around the render only, never to the controls. */
+  private trauma = 0;
+  private shakeOff = new THREE.Vector3();
+  /** Canvas size in CSS px, cached on resize so `project()` never forces a layout mid-frame. */
+  private size = { w: 1, h: 1 };
+  private pv = new THREE.Vector3();
 
   constructor(readonly container: HTMLElement, readonly grid: Grid, quality: Quality) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -154,6 +160,7 @@ export class Stage {
     const h = this.container.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h);
     this.post?.setSize(w, h);
+    this.size = { w, h };
     this.camera.aspect = w / h;
     // Portrait phones: pull back so the whole block fits.
     this.camera.fov = w < h ? 55 : 38;
@@ -170,9 +177,10 @@ export class Stage {
       this.strategic.update(t, this.fx.intensity < 1);
     } else {
       this.fx.update(dt);
-      this.world.update(t);
+      this.world.update(t, this.fx.intensity < 1);
     }
     this.controls.update();
+    const shaking = this.applyShake(dt, t);
     this.perf.begin();
     if (this.post) {
       this.post.render(dt, t, this.fx.intensity, this.lighting.preset.bloom);
@@ -181,6 +189,39 @@ export class Stage {
       this.renderer.render(this.scene, this.camera);
       this.perf.end(dt);
     }
+    if (shaking) this.camera.position.sub(this.shakeOff);
+  }
+
+  /**
+   * C3 · A small, quickly damped kick of the camera (a doze close by, a rojão, a hero going down). `amount` is
+   * 0..1 and stacks up to 1. Off entirely under "reduzir flashes".
+   */
+  shake(amount: number): void {
+    if (this.fx.intensity < 1 || this.strategic) return;
+    this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  /** Current shake strength (0 = still), for tests and the perf overlay. */
+  get shakeLevel(): number {
+    return this.trauma;
+  }
+
+  private applyShake(dt: number, t: number): boolean {
+    if (this.trauma <= 0) return false;
+    if (this.fx.intensity < 1) {
+      this.trauma = 0;
+      return false;
+    }
+    // Amplitude ∝ trauma², so small kicks stay sub-pixel-ish and only the big moments really move the frame.
+    const k = this.trauma * this.trauma * 0.075 * this.controls.getDistance() / 20;
+    this.shakeOff.set(
+      Math.sin(t * 61.3) * 0.6 + Math.sin(t * 23.9 + 1.3) * 0.4,
+      Math.sin(t * 53.7 + 0.7) * 0.6 + Math.sin(t * 31.1 + 2.1) * 0.4,
+      Math.sin(t * 47.9 + 2.9) * 0.5,
+    ).multiplyScalar(k);
+    this.camera.position.add(this.shakeOff);
+    this.trauma = Math.max(0, this.trauma - dt * 2.6);
+    return true;
   }
 
   /** Tier Slicer: hide everything above `level` (null = show all). */
@@ -246,10 +287,10 @@ export class Stage {
     this.camera.position.add(d);
   }
 
+  /** World point → canvas CSS px. No DOM reads (the size is cached on resize), so labels can call it freely. */
   project(p: THREE.Vector3): { x: number; y: number; behind: boolean } {
     this.camera.updateMatrixWorld();
-    const v = p.clone().project(this.camera);
-    const r = this.renderer.domElement.getBoundingClientRect();
-    return { x: ((v.x + 1) / 2) * r.width, y: ((1 - v.y) / 2) * r.height, behind: v.z > 1 };
+    const v = this.pv.copy(p).project(this.camera);
+    return { x: ((v.x + 1) / 2) * this.size.w, y: ((1 - v.y) / 2) * this.size.h, behind: v.z > 1 };
   }
 }

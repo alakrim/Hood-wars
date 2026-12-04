@@ -136,6 +136,8 @@ export const EN: Record<string, string> = {
   'radio.callEnemy': "Their rojão... they're moving.",
   'radio.momento': '{name}: {momento}!',
   'radio.momentoEnemy': 'Their {name} pulled a {momento}!',
+  // C3 · floating callouts (placa stays Portuguese, like the slang).
+  'callout.placa': 'PLACA!',
   'radio.reforcoOwn': 'Reinforcements coming up!',
   'radio.reforcoEnemy': 'Their reinforcements are here!',
   'radio.pontoAtk': 'Attackers have the Ponto!',

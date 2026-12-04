@@ -176,7 +176,8 @@ src/render/    three.js (single shared WebGLRenderer)
   strategic.ts 3D strategic morro (8 draw calls): terraces, mini favelas, pipas, raycast pick, DiveController
   proc/        boot-time generation: noise, surface texture, AO heightfield, box Builder, the humanoid
   materials.ts procedural surfaces (onBeforeCompile), TV windows; lighting.ts presets; post.ts bloom + grade
-  timeOfDay.ts Tarde / Noite / Madrugada / Manhã; decor.ts the morro's life; directorCam.ts
+  timeOfDay.ts Tarde / Noite / Madrugada / Manhã; decor.ts the morro's life; scars.ts the campaign's
+               murals and ambushed kombi; directorCam.ts
   units.ts     instanced humanoids posed in the vertex shader; fx.ts tracers, sparks, smoke, debris
 src/audio/     Web Audio, no files: cues.ts (pure) + engine.ts (synthesis, hillside echo, baile)
 src/ui/        app, campaign (Um Morro), arsenal (Gun Wall), heroesModal, memorial, storage (IndexedDB),

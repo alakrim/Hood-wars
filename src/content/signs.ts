@@ -41,3 +41,9 @@ export const PIXACAO_TAGS: ReadonlyArray<string> = [
   'MORRO·R',
   'B·N·24',
 ];
+
+/**
+ * C3 · The one line under a fallen cria's vulgo on a campaign mural. Painted on the morro, so Portuguese in both
+ * languages, like the signs. Quiet on purpose: the wall remembers, it doesn't joke.
+ */
+export const MURAL_LINE = 'SAUDADE ETERNA';

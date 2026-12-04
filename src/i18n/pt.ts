@@ -133,6 +133,8 @@ export const PT: Record<string, string> = {
   'radio.callEnemy': 'Rojão deles... tão se mexendo.',
   'radio.momento': '{name}: {momento}!',
   'radio.momentoEnemy': '{name} deles fez {momento}!',
+  // C3 · floating callouts over a soldier (a placa soaking fire; perks reuse 'perk.<id>').
+  'callout.placa': 'PLACA!',
   'radio.reforcoOwn': 'Reforço tá subindo!',
   'radio.reforcoEnemy': 'Chegou reforço deles!',
   'radio.pontoAtk': 'O ponto tá com os atacantes!',
