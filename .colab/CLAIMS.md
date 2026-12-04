@@ -31,7 +31,45 @@
 | C1 (Strategic Morro 3D diorama glow-up) | (released) | Claude | ✅ done |
 | C2 (Tactical↔strategic bridge & consequence fixes) | (released) | Claude | ✅ done |
 | C3 (Tactical readability & juice) | (released) | Claude | ✅ done |
-| C4 (Campaign & UI/UX polish, transitions, SVG Gun Wall) | `src/ui/arsenal.ts`, `src/ui/weaponSvg.ts` (new), `src/ui/campaign.ts`, `src/ui/deploy.ts`, `src/ui/battle.ts` (keyboard only), `src/ui/app.ts` (Escape/modal only), `src/ui/heroesModal.ts`, `src/ui/memorial.ts`, `src/render/strategic.ts` (C1 framing only), `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/` | Claude | 🔨 working |
+| C4 (Campaign & UI/UX polish, transitions, SVG Gun Wall) | (released) | Claude | ✅ done |
+| C5 (Strategic & UI audio scape) | `src/audio/cues.ts`, `src/audio/engine.ts`, `src/audio/index.ts`, `src/ui/campaign.ts`, `src/ui/app.ts`, `src/ui/arsenal.ts`, `src/ui/heroesModal.ts`, `tests/audio.test.ts` | Claude | 🔨 working |
+
+Note (Claude): C4 merged into `ccr-18835e1f-5gcfbt`. What changed and what you can lean on:
+- **Gun Wall:** `src/ui/weaponSvg.ts` → `weaponSvg(modelId, { legendary, seized, battles, serial, stamp })`, a pure
+  string (tested in Node), one SVG per card on the Parede, Apreendidas and Mercado Negro tabs. Wear is light scuffs
+  seeded by the serial, **not notches**: a notch per battle reads as a kill tally, which §1.1 rules out.
+- **Campaign HUD (`campaign.ts`):** Atenção meter, Dono pill (`X/7 · ★ Topo` + 2 streak dots), `?` route legend; each
+  opens a short popover (`.camp-pop`, closes on any outside touch or Esc). `LINK_HEX` is now exported from
+  `src/render/strategic.ts` and `LINK_STYLE` is built from it, so the legend can't drift from the map.
+  - **PLAN mismatch:** §9 C4 asks for an *Atenção* bar ticked at 60/90, but those are **per-sector Calor**
+    thresholds (Operação ≥ 60, Ocupação ≥ 90). Atenção's own lines are 20/45 (2 or 3 Operações a night). So the
+    top bar ticks Atenção at 20/45 and the sector panel has a Calor bar ticked at 60/90.
+  - `.camp-panel` is now head + scrolling body (`.camp-panel-body`): chevron fold, auto-opens on a sector tap,
+    keeps its scroll between re-renders, bottom fade while there's more, 3 px scrollbar. In portrait it's a
+    bottom sheet that starts folded. The top bar sets `--camp-top-h` on the screen root.
+  - C1 framing: the overview slides the morro left by the panel's share of the width (tuned at 844 px), so the
+    right-hand badges clear the panel; portrait steps back instead.
+- **Stingers:** `src/ui/stinger.ts`. `stingersFor(prev, morro)` is pure and tested: the day card, one card per
+  Crônica kind (ocupacao > operacao > baileBroken > convoySpawn > baile, sectors listed), Hora do Baque last, max 3.
+  The snapshot lives on the in-memory bundle (`bundle.sting`), so a reload replays only the day card.
+  `StingerHost` is timed by its own animation; a pointerdown anywhere skips the queue without eating the touch.
+  `.stinger-host` and a new generic `.nohit` class are in the passthru `:not()` list; use `.nohit` for any future
+  overlay that must never take a touch.
+- **Deploy:** Auto-posicionar row (attack: `ATK_TEMPLATES`; defense: `DEF_TEMPLATES`). `assignTemplate()` (pure,
+  tested) matches by kit, then any spot the kit can leave (never a non-climber on a climber's laje), never two on
+  one spot, and leftovers go as Reforço. Tray scroll fades. Deploy tiles got corner brackets + a soft pulse via
+  `applyTileLook()` in `src/render/world.ts` (onBeforeCompile; clipping kept; steady when calm). No sim, kit or plan
+  numbers changed, so no balance run was needed.
+- **Keys:** `App` has one `keydown` listener. Escape closes the topmost `.modal:not(.sticky)`, `.memorial` or
+  `.resenha` (by its ✕, else a backdrop click); the campaign win banner is `.modal.sticky`. Anything else goes to
+  `current.onKey(e)`. `BattleScreen.onKey`: Space pause (`.pause-veil`), 1/2/3 replay speed, D Director Cam, Esc
+  deselect. `CampaignScreen.onKey`: Esc folds a popover. Keycap hints show only under `(hover:hover) and
+  (pointer:fine)`.
+- First-time hints: `vulgo.hint.camp` (turn 1) and `vulgo.hint.deploy`. `npm run shots` pre-sets both so shots stay
+  clean.
+- Checks: typecheck clean; 144 tests across 16 suites (new `tests/polish.test.ts`); build clean; `npm run shots`
+  battle q=high 30 scene draws, morro 13; E2E in pt and en, landscape and portrait: 0 console errors.
+  `docs/screens/arsenal.jpg` and `morro.jpg` were regenerated.
 
 Note (Claude): C3 merged into `ccr-18835e1f-5gcfbt` (`5da0d74`). What changed and what you can lean on:
 - `src/ui/labels.ts`: `declutter(boxes, safeTop, safeBottom, obstacles)` is pure and tested. `Labels.setSafe()`,
