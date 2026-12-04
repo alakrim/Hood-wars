@@ -6,7 +6,7 @@ import { DirectorCam } from '../render/directorCam';
 import { soldierPos } from '../render/units';
 import { t } from '../i18n';
 import { h, vibrate } from './dom';
-import { Labels, squadNames } from './labels';
+import { Labels, squadNames, type Rect } from './labels';
 import { Banter, type Line, type Voice } from '../content/banter';
 import { audio, rojaoCue, shotCue, squelchCue } from '../audio';
 import type { App } from './app';
@@ -62,6 +62,18 @@ export class BattleScreen {
   private unhook: () => void;
   private v = new THREE.Vector3();
   private w = new THREE.Vector3();
+  private top: HTMLElement | null = null;
+  private callsEl: HTMLElement | null = null;
+  private momsEl: HTMLElement | null = null;
+  private safeAt = -99;
+  /** C3 · Momento beat: a 350 ms vignette and a short dip of the presentation clock (the sim's ticks don't change). */
+  private beat = h('div', { class: 'momento-beat' });
+  private beatAt = -99;
+  /** C3 · Callouts: what each soldier's plate has soaked so far, and when each (soldier, perk) last spoke up. */
+  private plateSeen: number[] = [];
+  private rescuesSeen: number[] = [];
+  private calloutAt: Record<string, number> = {};
+  private lastCallout = -99;
 
   constructor(private app: App, private o: BattleScreenOptions) {
     this.b = o.battle;
@@ -71,6 +83,9 @@ export class BattleScreen {
     this.speed = (o.replay ? 2 : 1) * dev;
     this.names = squadNames(this.b);
     this.labels = new Labels(app.stage, (idx) => this.tapSquad(idx));
+    this.labels.calm = app.settings.flashes;
+    this.plateSeen = this.b.soldiers.map(() => 0);
+    this.rescuesSeen = this.b.soldiers.map(() => 0);
     this.director = new DirectorCam(app.stage, { onChange: (on) => this.syncDirectorBtn(on) });
     app.stage.world.setBarricades(this.b.barricades);
     app.stage.world.setView({ phase: 'battle', battle: this.b, owner: 'def' });
@@ -119,7 +134,8 @@ export class BattleScreen {
         h('button', { onclick: () => this.skip() }, '⏭')) : null,
       h('button', { class: 'iconbtn', onclick: () => this.quit(), 'aria-label': 'menu' }, '✕'),
     );
-    this.root.append(this.labels.el, top, this.radio, this.app.slicer());
+    this.top = top;
+    this.root.append(this.labels.el, this.beat, top, this.radio, this.app.slicer());
 
     if (this.o.live) {
       const calls = h('div', { class: 'calls' }, this.rojoes);
@@ -130,6 +146,7 @@ export class BattleScreen {
       }
       this.targetChip.onclick = () => { this.selected = -1; };
       calls.prepend(this.targetChip);
+      this.callsEl = calls;
       this.root.append(calls);
       const moms = h('div', { class: 'momentos' });
       for (const s of this.b.soldiers) {
@@ -143,6 +160,7 @@ export class BattleScreen {
         this.reforcoBtn = h('button', { class: 'reforco', onclick: () => this.b.issue(own, { type: 'reforco' }) }, `+ ${t('call.reforco')}`);
         moms.append(this.reforcoBtn);
       }
+      this.momsEl = moms;
       this.root.append(moms);
     }
     if (this.refacing) {
@@ -222,7 +240,7 @@ export class BattleScreen {
         if (this.refaceBox) (this.refaceBox.querySelector('button') as HTMLButtonElement).textContent = `${t('deploy.turn')} ${COMPASS[q.facing]} · ${this.names[q.idx]}`;
       }
     } else if (!b.result) {
-      this.acc += dt * this.speed;
+      this.acc += dt * this.speed * this.timeScale(time);
       let steps = 0;
       while (this.acc >= 1 / TICK_HZ && steps < 8 * Math.ceil(this.speed) && !b.result) {
         b.step();
@@ -240,6 +258,7 @@ export class BattleScreen {
     if (this.refacing <= 0 && !b.result) this.director.update(b, alpha, viewer, dt, time);
     this.app.stage.units.selectedSquad = this.selected;
     this.app.stage.units.sync(b, alpha, viewer, time);
+    if (time - this.safeAt > 0.5) this.measureSafe(time);
     this.labels.update(b, alpha, viewer, this.side, time, this.selected, this.names);
     this.hud();
     if (this.endAt >= 0 && time - this.endAt > 2.2) {
@@ -277,6 +296,80 @@ export class BattleScreen {
     if (this.reforcoBtn) this.reforcoBtn.disabled = !fighting || !b.canReforco(own);
   }
 
+  /**
+   * C3 · Where labels may go: below the top bar (timer, Ponto chip) and clear of the calls dock, the Momentos and the
+   * slicer. Read twice a second, at the top of the frame, so it never interleaves with the labels' writes.
+   */
+  private measureSafe(time: number): void {
+    this.safeAt = time;
+    const r = (el: Element | null): Rect | null => {
+      if (!el || !(el as HTMLElement).offsetParent) return null;
+      const b = el.getBoundingClientRect();
+      return b.width > 0 ? { x0: b.left, y0: b.top, x1: b.right, y1: b.bottom } : null;
+    };
+    const chips = this.top ? [...this.top.children].map(r).filter((x): x is Rect => !!x) : [];
+    const safeTop = chips.length ? Math.max(...chips.map((c) => c.y1)) + 4 : 0;
+    // The radio's lines, one by one (they're as wide as their text), so labels don't slide under the chatter.
+    const radio = [...this.radio.children].filter((el) => (el as HTMLElement).style.opacity !== '0').map(r);
+    const obstacles = [r(this.callsEl), r(this.momsEl), r(this.root.querySelector('.slicer')), r(this.refaceBox), ...radio]
+      .filter((x): x is Rect => !!x)
+      .map((o) => ({ x0: o.x0 - 4, y0: o.y0 - 4, x1: o.x1 + 4, y1: o.y1 + 4 }));
+    this.labels.setSafe(safeTop, window.innerHeight - 4, obstacles);
+  }
+
+  /** The presentation clock: a Momento dips it to ~30% for a beat, then eases back. Never touches the sim's step. */
+  private timeScale(time: number): number {
+    const k = (time - this.beatAt) / 0.35;
+    if (k < 0 || k >= 1) return 1;
+    return k < 0.45 ? 0.3 : 0.3 + 0.7 * ((k - 0.45) / 0.55);
+  }
+
+  private momentoBeat(own: boolean): void {
+    this.beatAt = this.now;
+    this.beat.className = 'momento-beat';
+    void this.beat.offsetWidth; // restart the animation
+    this.beat.className = `momento-beat on ${own ? 'own' : 'enemy'} ${this.app.settings.flashes ? 'calm' : ''}`;
+  }
+
+  /** Shown to the person watching? Their own side, or an enemy they can see. */
+  private visible(s: Soldier): boolean {
+    return this.o.replay || s.side === this.side || this.b.spotted[this.side][s.id] === 1;
+  }
+
+  /** A word over someone's head, at most one every 0.4 s overall and one per (soldier, kind) every `every` s. */
+  private callout(s: Soldier, key: string, text: string, kind: 'placa' | 'perk', every: number): void {
+    if (!this.visible(s)) return;
+    const k = `${s.id}:${key}`;
+    if (this.now - (this.calloutAt[k] ?? -99) < every || this.now - this.lastCallout < 0.4) return;
+    this.calloutAt[k] = this.now;
+    this.lastCallout = this.now;
+    this.pos(s, this.v).y += 0.95;
+    this.labels.callout(this.v, text, kind, this.now);
+  }
+
+  /** The perks worth a callout when they actually decide a shot (B10a's rules, read back from the hit). */
+  private perkCallout(e: Extract<BattleEvent, { t: 'shot' }>): void {
+    if (!e.hit) return;
+    const b = this.b;
+    const s = b.soldiers[e.from];
+    const perks = s.hero?.perks;
+    if (!perks?.length) return;
+    const g = b.g;
+    const sn = g.nodes[s.node];
+    const tn = g.nodes[b.soldiers[e.to].node];
+    if (!sn || !tn) return;
+    if (perks.includes('tiroDeLaje') && sn.level - tn.level >= 1) {
+      this.callout(s, 'tiroDeLaje', t('perk.tiroDeLaje'), 'perk', 6);
+      return;
+    }
+    if (perks.includes('furoRapido') && g.los[s.node * g.nodes.length + b.soldiers[e.to].node] === 1) {
+      const dx = sn.cx - tn.cx;
+      const dy = sn.cy - tn.cy;
+      const dl = sn.level - tn.level;
+      if (Math.sqrt(dx * dx + dy * dy + dl * dl) <= 4.5) this.callout(s, 'furoRapido', t('perk.furoRapido'), 'perk', 6);
+    }
+  }
+
   // ------------------------------------------------------------------ events → FX + radio
 
   private pos(s: Soldier, out: THREE.Vector3): THREE.Vector3 {
@@ -300,6 +393,16 @@ export class BattleScreen {
         this.app.stage.units.muzzle(b, s, 0, this.v);
         this.pos(tg, this.w).y += 0.35;
         fx.shot(this.v, this.w, e.hit, s.side === 'atk' ? PAL.tracerAtk : PAL.tracerDef, s.kit.id === 'contencao' || e.momento);
+        if (e.hit) {
+          const plate = b.stats[e.to]?.plateHits ?? 0;
+          if (plate > this.plateSeen[e.to]) {
+            this.plateSeen[e.to] = plate;
+            this.callout(tg, 'placa', t('callout.placa'), 'placa', 2.5);
+          }
+          this.perkCallout(e);
+          // A doze going off close to where you're looking.
+          if (s.kit.id === 'barricadeiro' && this.v.distanceTo(this.app.stage.controls.target) < 7) this.app.stage.shake(0.22);
+        }
         break;
       }
       case 'kill': {
@@ -312,11 +415,21 @@ export class BattleScreen {
         const s = b.soldiers[e.soldier];
         if (s.side === own) { this.say(t('radio.heroDownOwn', { name: s.hero!.vulgo, g: s.hero!.gender }), 'bad'); vibrate([90, 60, 90]); }
         else this.say(t('radio.heroDownEnemy', { name: s.hero!.vulgo, g: s.hero!.gender }), 'good');
+        if (this.visible(s)) this.app.stage.shake(s.side === own ? 0.5 : 0.3);
         break;
       }
       case 'heroSaved': {
         const s = b.soldiers[e.soldier];
         if (s.side === own) this.say(t('radio.heroSaved', { name: s.hero!.vulgo, g: s.hero!.gender }), 'good');
+        // Catador: the one who dragged them out, if they're quick at it.
+        for (const r of b.soldiers) {
+          if (r.side !== s.side) continue;
+          const n = b.stats[r.id]?.rescues ?? 0;
+          if (n > this.rescuesSeen[r.id]) {
+            this.rescuesSeen[r.id] = n;
+            if (r.hero?.perks?.includes('catador')) this.callout(r, 'catador', t('perk.catador'), 'perk', 6);
+          }
+        }
         break;
       }
       case 'heroDead': {
@@ -347,6 +460,7 @@ export class BattleScreen {
       case 'call': {
         const from = e.olheiro >= 0 ? this.pos(b.soldiers[e.olheiro], this.v) : this.centroid(e.side, this.v);
         fx.rojao(from, PAL.call[e.call]);
+        this.app.stage.shake(0.3);
         this.hearRojao(e.side, e.squad);
         if (e.side === own) { this.say(t('radio.callOwn', { call: t(`call.${e.call}`) })); vibrate([25, 40, 25]); }
         else this.say(t('radio.callEnemy'), 'enemy');
@@ -357,7 +471,9 @@ export class BattleScreen {
         const s = b.soldiers[e.soldier];
         fx.momento(this.pos(s, this.v), PAL.momento);
         const key = s.side === own ? 'radio.momento' : 'radio.momentoEnemy';
-        this.say(t(key, { name: s.hero!.vulgo, momento: t(`momento.${e.momento}`) }), s.side === own ? 'good' : 'enemy');
+        this.say(t(key, { name: s.hero!.vulgo, momento: t(`momento.${e.momento}`) }), `momento ${s.side === own ? 'good' : 'enemy'}`);
+        this.momentoBeat(s.side === own);
+        this.app.stage.shake(0.4);
         break;
       }
       case 'reforco':
@@ -414,7 +530,8 @@ export class BattleScreen {
   private ear(p: THREE.Vector3): { dist: number; pan: number } {
     const st = this.app.stage;
     const sp = st.project(p);
-    const w = st.renderer.domElement.clientWidth || 1;
+    // Drawing-buffer width over pixel ratio = CSS width, without asking the DOM for a layout mid-frame.
+    const w = st.renderer.domElement.width / st.renderer.getPixelRatio() || 1;
     return { dist: p.distanceTo(st.controls.target), pan: (sp.x / w) * 2 - 1 };
   }
 
@@ -464,7 +581,8 @@ export class BattleScreen {
     const line = h('div', { class: tone }, text);
     this.radio.append(line);
     while (this.radio.children.length > 4) this.radio.firstElementChild?.remove();
-    setTimeout(() => { line.style.opacity = '0'; }, 5200);
+    this.safeAt = -99; // the radio changed shape: labels re-measure their safe zones next frame
+    setTimeout(() => { line.style.opacity = '0'; this.safeAt = -99; }, 5200);
     setTimeout(() => line.remove(), 6000);
   }
 

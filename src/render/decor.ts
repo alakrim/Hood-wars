@@ -29,6 +29,12 @@ export interface DecorView {
   battle: Battle | null;
   /** Who holds this block (pixação colour). */
   owner: Side;
+  /** C3 · Campaign scars: vulgos painted on this sector's walls for the ones who fell holding it (newest last). */
+  muralVulgos?: string[];
+  /** C3 · This fight is a Carregamento ambush: the kombi is parked, blinkers on, at the foot of the block. */
+  convoyAmbush?: boolean;
+  /** "Reduzir flashes": no pulses or blinking (set by the world from the stage every frame). */
+  calm?: boolean;
 }
 
 export interface DecorCtx {
@@ -48,6 +54,8 @@ export interface DecorCtx {
 
 export interface Decor {
   group: THREE.Group;
+  /** Where the signs, tags and props went (so later wall art never lands on top of them). */
+  layout: DecorLayout;
   update(t: number, view: DecorView): void;
   /** Exposed for automated verification (Vitest). */
   readonly state: DecorDebugState;
@@ -1197,5 +1205,5 @@ export function buildDecor(ctx: DecorCtx): Decor {
     get drawCalls() { return group.children.length; },
   };
 
-  return { group, update, state };
+  return { group, layout, update, state };
 }

@@ -19,7 +19,7 @@ The tone is heavy and realistic. The game is **Carioca Brazilian Portuguese firs
 |---|---|
 | `npm install` | Deps (Node 20+; developed on 22) |
 | `npm run dev` | Vite dev server on :5173 (`--host`, so phones on the LAN can open it) |
-| `npm test` | Vitest: 114 tests across 14 suites (sim, heroes, strategic, bridge, arsenal, storage, banter, render, audio) |
+| `npm test` | Vitest: 129 tests across 15 suites (sim, heroes, strategic, bridge, arsenal, storage, banter, render, readability, audio) |
 | `npm run typecheck` | App tsconfig, then `tsconfig.sim.json`, which has **no DOM lib** |
 | `npm run sim:batch -- 20` | Balance harness: 3 AI attack plans × 3 defense plans × N seeds (~40 ms/battle). `--map all`, `--tod all` |
 | `npm run shots` | Headless screenshots of every screen (incl. `morro`, `arsenal`) at both tiers into `shots/`, with draw calls |
@@ -97,7 +97,8 @@ src/i18n/            pt.ts (source) + en.ts UI strings; voice.pt.ts + voice.en.t
 src/render/          stage.ts (renderer, camera, Timer, Tier Slicer, applyPreset, setStrategic, dispose), world.ts,
                      strategic.ts (B2 3D stepped morro in 8 draws, raycast pick, DiveController), proc/ (noise,
                      surfaceTexture, ao Heightfield, box Builder, humanoid), materials.ts, lighting.ts,
-                     timeOfDay.ts (4 presets), post.ts (q=high), decor.ts, directorCam.ts, units.ts, fx.ts, perf.ts.
+                     timeOfDay.ts (4 presets), post.ts (q=high), decor.ts, scars.ts (campaign murals + ambush kombi),
+                     directorCam.ts, units.ts, fx.ts, perf.ts.
 src/audio/           cues.ts (pure: event → gain/pan/low-pass/wet) + engine.ts (Web Audio synthesis, no files;
                      the context is created only inside a tap).
 src/ui/              app.ts (menu + ?mode=campaign + flows), campaign.ts (3D morro, orders, Confrontos, dive,

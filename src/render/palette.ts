@@ -11,6 +11,8 @@ export const PAL = {
   concrete: new Color('#77756f'),
   concreteDark: new Color('#5d5b56'),
   slab: new Color('#6b6862'),
+  /** C3 · pale weathered kerb on laje edges and the caixa d'água plinths. */
+  curb: new Color('#b3ab9c'),
   ground: new Color('#5a5852'),
   stairs: new Color('#807d76'),
   ponto: new Color('#6e3b33'),

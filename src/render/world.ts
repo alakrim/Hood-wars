@@ -6,6 +6,8 @@ import { Builder, SURF } from './proc/geometry';
 import { GLOW_TEX } from './proc/textures';
 import { makeMaterials, SECTION, SECTION_EARTH, type Materials } from './materials';
 import { buildDecor, type Decor, type DecorView } from './decor';
+import { buildScars, type Scars } from './scars';
+import type { PontoState } from '../sim/battle';
 
 export { GLOW_TEX };
 
@@ -45,9 +47,14 @@ export interface World {
   setLights(windowsLit: number, lampsOn: boolean): void;
   /** Boot cost: surface texture and the world mesh bake (with AO), in ms. */
   timings: { surfaceMs: number; bakeMs: number };
-  /** What decor reacts to (phase, time of day, the battle, who holds the block). */
+  /** What decor reacts to (phase, time of day, the battle, who holds the block, campaign scars). */
   setView(view: Partial<DecorView>): void;
-  update(t: number): void;
+  /** C3 · Campaign murals and the ambush kombi (hidden outside the campaign). */
+  scars: Scars;
+  /** C3 · The Ponto's ground ring: current tint (hex) and strength, for tests and screenshots. */
+  readonly ponto: { readonly colorHex: number; readonly strength: number; readonly state: PontoState };
+  /** @param calm "reduzir flashes": no pulsing or blinking. */
+  update(t: number, calm?: boolean): void;
 }
 
 export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
@@ -138,6 +145,17 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
           const col = plastered ? pick(PAL.plaster, rnd) : pick(PAL.brick, rnd);
           b.box(x0, FOUND, z0, x1, roof, z1, PAL.slab, col.clone().multiplyScalar(0.85 + rnd() * 0.2), 0.5, SURF.CONCRETE, plastered ? SURF.REBOCO : SURF.BRICK);
           b.box(x0 - 0.04, roof - 0.1, z0 - 0.04, x1 + 0.04, roof + 0.03, z1 + 0.04, PAL.slab, PAL.concreteDark, 0.9, SURF.CONCRETE, SURF.CONCRETE);
+          // C3 · A pale, weathered curb lip where the laje drops off, so roofs read against the becos at night.
+          // 5 cm high (0.05 of a 3 m level): a kerb, never a parapet, so it never looks like cover.
+          for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as Array<[number, number]>) {
+            if (solidAt(x + dx, y + dy) > roof - 0.5) continue;
+            const lip = PAL.curb.clone().multiplyScalar(0.9 + rnd() * 0.15);
+            const lx0 = dx === 1 ? x1 - 0.05 : x0 - 0.04;
+            const lx1 = dx === -1 ? x0 + 0.05 : x1 + 0.04;
+            const lz0 = dy === -1 ? z1 - 0.05 : z0 - 0.04;
+            const lz1 = dy === 1 ? z0 + 0.05 : z1 + 0.04;
+            b.box(lx0, roof + 0.03, lz0, lx1, roof + 0.05, lz1, lip, lip.clone().multiplyScalar(0.8), 0.6, SURF.CONCRETE, SURF.CONCRETE);
+          }
           addWindows(x, y, band - 2, roof);
           if (k === K.TANK) tanks.push(new THREE.Vector3(x0 + 0.5, roof, z0 + 0.5));
           else if (rnd() < 0.45) {
@@ -245,16 +263,17 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
     group.add(mesh);
   }
 
-  // ---- caixas d'água
+  // ---- caixas d'água (C3): a lathed fibreglass tank with stiffening ribs and an overflow pipe, on a low concrete
+  // plinth under a bevelled lid. Still 2 instanced draws: the blue body, and lid + plinth (vertex-coloured).
   if (tanks.length) {
-    const geo = new THREE.CylinderGeometry(0.34, 0.3, 0.92, 14);
-    geo.translate(0, 0.46, 0);
-    const mesh = new THREE.InstancedMesh(geo, mats.tank, tanks.length);
+    const mesh = new THREE.InstancedMesh(tankBodyGeometry(), mats.tank, tanks.length);
     mesh.userData.shadow = true;
-    tanks.forEach((p, i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)));
+    tanks.forEach((p, i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeRotationY(i * 1.7).setPosition(p.x, p.y, p.z)));
     group.add(mesh);
-    const lid = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.36, 0.36, 0.06, 14), mats.tankLid, tanks.length);
-    tanks.forEach((p, i) => lid.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y + 0.95, p.z)));
+    mats.tankLid.vertexColors = true;
+    mats.tankLid.color.set('#ffffff');
+    const lid = new THREE.InstancedMesh(tankLidGeometry(), mats.tankLid, tanks.length);
+    tanks.forEach((p, i) => lid.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)));
     group.add(lid);
   }
 
@@ -341,6 +360,14 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   const decor = buildDecor({ grid: g, coords, quality, rnd, roofCorners, lampHeads, rebar, materials: mats });
   group.add(decor.group);
   const view: DecorView = { phase: 'deploy', tod: 'noite', battle: null, owner: 'def' };
+  const scars = buildScars({
+    grid: g, clipping, avoid: [...decor.layout.quads.map((q) => q.box), ...decor.layout.props.map((p) => p.box)],
+  });
+  group.add(scars.group);
+
+  // ---- C3 · the Ponto's ground ring: who's on it, readable in the scene itself (1 draw call).
+  const pontoRing = buildPontoRing(g, clipping);
+  if (pontoRing) group.add(pontoRing.mesh);
 
   // ---- the asfalto's streetlights and the city below
   {
@@ -449,8 +476,17 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
     for (const l of lampLights) l.visible = on;
   };
 
-  const update = (t: number) => {
+  let lastT = -1;
+  let pontoState: PontoState = 'empty';
+  const update = (t: number, calm = false) => {
+    const dt = lastT < 0 ? 0 : Math.max(0, Math.min(0.1, t - lastT));
+    lastT = t;
+    view.calm = calm;
     mats.lights.uTime.value = t;
+    if (pontoRing) {
+      pontoState = view.phase === 'result' ? view.owner : view.battle?.ponto ?? 'def';
+      pontoRing.update(t, dt, pontoState, calm);
+    }
     if (lampsOn) {
       const f = buzz(t);
       for (const l of lampLights) if (l.userData.flick) l.intensity = 2.2 * f;
@@ -460,6 +496,7 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
       f.scale.set(0.8 * flick, 1.15 * flick, 1);
     });
     decor.update(t, view);
+    scars.update(t, view);
     updateCap();
   };
   const setView = (v: Partial<DecorView>) => Object.assign(view, v);
@@ -467,7 +504,177 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   const timings = { surfaceMs: mats.surfaceMs, bakeMs };
   return {
     group, coords, tiles, clip, maxLevel, materials: mats, decor, timings, setBarricades, lampLights, setLights, setView, update,
-    heightAt, fireSpots: () => fireSpots,
+    heightAt, fireSpots: () => fireSpots, scars,
+    ponto: {
+      get colorHex() { return pontoRing ? pontoRing.color.getHex() : 0; },
+      get strength() { return pontoRing ? pontoRing.uniforms.uStrength.value : 0; },
+      get state() { return pontoState; },
+    },
+  };
+}
+
+/** Lathe profile (radius, height) of the tank body, bottom to top: ribbed, flaring a little toward the lid. */
+const TANK_PROFILE: Array<[number, number]> = [
+  [0.29, 0.07], [0.305, 0.09], [0.31, 0.24], [0.326, 0.255], [0.326, 0.285], [0.313, 0.3],
+  [0.318, 0.5], [0.334, 0.515], [0.334, 0.545], [0.321, 0.56], [0.327, 0.74], [0.343, 0.755],
+  [0.343, 0.785], [0.33, 0.8], [0.338, 0.92], [0.352, 0.925], [0.352, 0.94],
+];
+
+export function tankBodyGeometry(): THREE.BufferGeometry {
+  const body = new THREE.LatheGeometry(TANK_PROFILE.map(([r, y]) => new THREE.Vector2(r, y)), 18);
+  // The overflow pipe, sticking out under the lid.
+  const pipe = new THREE.CylinderGeometry(0.022, 0.022, 0.14, 6);
+  pipe.rotateZ(Math.PI / 2);
+  pipe.translate(0.37, 0.86, 0);
+  const geo = mergeGeometries([body, pipe])!;
+  body.dispose();
+  pipe.dispose();
+  return geo;
+}
+
+/** The lid (bevelled, slightly domed) and the concrete plinth it all sits on: vertex colours, one draw. */
+export function tankLidGeometry(): THREE.BufferGeometry {
+  const lid = new THREE.LatheGeometry([
+    new THREE.Vector2(0.355, 0.932), new THREE.Vector2(0.372, 0.938), new THREE.Vector2(0.374, 0.955),
+    new THREE.Vector2(0.36, 0.968), new THREE.Vector2(0.26, 0.985), new THREE.Vector2(0.1, 0.996), new THREE.Vector2(0.0, 0.998),
+  ], 18);
+  const plinth = new THREE.CylinderGeometry(0.38, 0.41, 0.07, 18);
+  plinth.translate(0, 0.035, 0);
+  const paint = (geo: THREE.BufferGeometry, c: THREE.Color) => {
+    const n = geo.getAttribute('position').count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  };
+  paint(lid, new THREE.Color('#1f4f7c'));
+  paint(plinth, PAL.curb.clone().multiplyScalar(0.8));
+  const geo = mergeGeometries([lid, plinth])!;
+  lid.dispose();
+  plinth.dispose();
+  return geo;
+}
+
+export const PONTO_TINT: Record<PontoState, THREE.Color> = {
+  def: new THREE.Color('#5d9be0'),
+  atk: new THREE.Color('#e88a44'),
+  contested: new THREE.Color('#fff0c0'),
+  empty: new THREE.Color('#8f8678'),
+};
+
+/**
+ * The Ponto's outline as a glowing strip on the ground, fading inward, with a faint fill. Tinted by who's on it;
+ * a contested Ponto pulses and its dashes march (both still under "reduzir flashes").
+ */
+export function buildPontoRing(g: Grid, clipping: THREE.Plane[]): {
+  mesh: THREE.Mesh; color: THREE.Color; uniforms: { uStrength: { value: number } };
+  update(t: number, dt: number, st: PontoState, calm: boolean): void;
+} | null {
+  const W = g.w;
+  const H = g.h;
+  const isP = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !!g.ponto[y * W + x];
+  const pos: number[] = [];
+  const edge: number[] = [];
+  const run: number[] = [];
+  const quad = (a: number[], b: number[], c: number[], d: number[], ea: number, eb: number, ra: number, rb: number) => {
+    // a,b on the outer edge (edge weight ea), c,d inner (eb); two triangles wound to face up (+Y).
+    for (const [p, e, r] of [[a, ea, ra], [b, ea, rb], [d, eb, ra], [b, ea, rb], [c, eb, rb], [d, eb, ra]] as Array<[number[], number, number]>) {
+      pos.push(p[0], p[1], p[2]);
+      edge.push(e);
+      run.push(r);
+    }
+  };
+  const S = 0.2; // strip width
+  let cells = 0;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (!isP(x, y)) continue;
+      cells++;
+      const yy = g.band[y * W + x] + 0.045;
+      const x0 = x - W / 2;
+      const x1 = x0 + 1;
+      const z0 = -(y + 1 - H / 2);
+      const z1 = z0 + 1;
+      // faint fill
+      quad([x0, yy, z1], [x1, yy, z1], [x1, yy, z0], [x0, yy, z0], -1, -1, 0, 0);
+      // outline strips where the neighbour isn't Ponto (dy=-1 is the +Z side)
+      if (!isP(x, y - 1)) quad([x0, yy, z1], [x1, yy, z1], [x1, yy, z1 - S], [x0, yy, z1 - S], 1, 0, x0, x1);
+      if (!isP(x, y + 1)) quad([x1, yy, z0], [x0, yy, z0], [x0, yy, z0 + S], [x1, yy, z0 + S], 1, 0, -x1, -x0);
+      if (!isP(x - 1, y)) quad([x0, yy, z0], [x0, yy, z1], [x0 + S, yy, z1], [x0 + S, yy, z0], 1, 0, -z0, -z1);
+      if (!isP(x + 1, y)) quad([x1, yy, z1], [x1, yy, z0], [x1 - S, yy, z0], [x1 - S, yy, z1], 1, 0, z1, z0);
+    }
+  }
+  if (!cells) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('aEdge', new THREE.Float32BufferAttribute(edge, 1));
+  geo.setAttribute('aRun', new THREE.Float32BufferAttribute(run, 1));
+  const color = PONTO_TINT.def.clone();
+  const uniforms = {
+    uColor: { value: color },
+    uStrength: { value: 0.6 },
+    uTime: { value: 0 },
+    uDash: { value: 0 },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <clipping_planes_pars_vertex>
+      attribute float aEdge;
+      attribute float aRun;
+      varying float vEdge;
+      varying float vRun;
+      void main() {
+        vEdge = aEdge;
+        vRun = aRun;
+        #include <begin_vertex>
+        #include <project_vertex>
+        #include <clipping_planes_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <clipping_planes_pars_fragment>
+      uniform vec3 uColor;
+      uniform float uStrength;
+      uniform float uTime;
+      uniform float uDash;
+      varying float vEdge;
+      varying float vRun;
+      void main() {
+        #include <clipping_planes_fragment>
+        float a;
+        if (vEdge < -0.5) a = 0.07;
+        else {
+          float e = vEdge * vEdge;
+          float dash = mix(1.0, 0.45 + 0.55 * step(0.5, fract(vRun * 2.5 - uTime * 0.9)), uDash);
+          a = e * 0.85 * dash;
+        }
+        gl_FragColor = vec4(uColor * a * uStrength, 1.0);
+      }`,
+    clipping: true,
+    clippingPlanes: clipping,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'ponto-ring';
+  mesh.renderOrder = 3;
+  const target = new THREE.Color();
+  return {
+    mesh,
+    color,
+    uniforms,
+    update(t, dt, st, calm) {
+      target.copy(PONTO_TINT[st]);
+      color.lerp(target, dt > 0 ? 1 - Math.exp(-dt * 5) : 1);
+      uniforms.uTime.value = calm ? 0 : t;
+      uniforms.uDash.value = st === 'contested' ? 1 : 0;
+      const base = st === 'contested' ? 1.05 : st === 'atk' ? 0.9 : st === 'empty' ? 0.45 : 0.65;
+      const pulse = calm ? 0 : st === 'contested' ? 0.35 * Math.sin(t * 7) : st === 'atk' ? 0.12 * Math.sin(t * 2.4) : 0;
+      uniforms.uStrength.value = base + pulse;
+    },
   };
 }
 
