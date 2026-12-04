@@ -26,6 +26,8 @@ export interface DeployOptions {
   schedule?: ScheduledCall[];
   timer?: number;
   onDone(plan: Plan): void;
+  /** Backing out (✕, or the timer running out with nobody placed). Default: the main menu. */
+  onCancel?(): void;
 }
 
 const POSTURES: Posture[] = ['segurar', 'avancar', 'flanquear', 'emboscar'];
@@ -68,7 +70,7 @@ export class DeployScreen {
       h('div', { class: 'spacer' }),
       o.timer ? this.timerEl : null,
       null,
-      h('button', { class: 'iconbtn', onclick: () => this.app.menu(), 'aria-label': 'menu' }, '✕'),
+      h('button', { class: 'iconbtn', onclick: () => this.cancel(), 'aria-label': 'menu' }, '✕'),
     );
     this.hint.textContent = t(o.side === 'atk' ? 'deploy.hint.atk' : 'deploy.hint.def');
     this.goBtn = h('button', { class: `btn go ${o.side === 'def' ? 'def' : ''}`, onclick: () => this.finish() },
@@ -247,9 +249,19 @@ export class DeployScreen {
       if (this.left <= 0) {
         // Out of time: anything unplaced stays home.
         if (this.o.squads.some((s) => s.anchor >= 0)) this.finish();
-        else this.app.menu();
+        else this.cancel();
       }
     }
+  }
+
+  private cancel(): void {
+    if (!this.o.onCancel) {
+      this.app.menu();
+      return;
+    }
+    if (this.ended) return;
+    this.destroy();
+    this.o.onCancel();
   }
 
   private finish(): void {

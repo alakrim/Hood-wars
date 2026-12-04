@@ -2,15 +2,16 @@ import * as THREE from 'three';
 import { HEROES } from '../content/heroes';
 import { KITS } from '../content/kits';
 import { getMap } from '../content/maps/index';
-import { aiAttackPlan, defensePlan } from '../content/plans';
-import { LEGENDARY_NICKNAMES } from '../content/weapons';
-import { Battle, buildGrid, Rng, type BattleResult, type KitId, type Plan } from '../sim/index';
+import { aiAttackPlan, defensePlan, type AtkTemplateId } from '../content/plans';
+import { LEGENDARY_NICKNAMES, WEAPON_MODELS } from '../content/weapons';
+import { Battle, buildGrid, Rng, type BattleResult, type Grid, type HeroDef, type KitId, type Plan } from '../sim/index';
 import {
   applyBattleToHeroes,
-  availableHeroes,
   createStarterRoster,
   healHeroes,
   heroForBattle,
+  levelOf,
+  retireHero,
   type HeroRoster,
 } from '../sim/heroes';
 import {
@@ -19,6 +20,14 @@ import {
   issueWeapon,
   type ArsenalState,
 } from '../sim/strategic/arsenal';
+import {
+  confrontoMorale,
+  planFromSquads,
+  survivingSquadIds,
+  syncSquadHeroes,
+  type LivingHero,
+  type MoraleBreakdown,
+} from '../sim/strategic/bridge';
 import {
   applyConfrontoResult,
   arregoCost,
@@ -31,10 +40,12 @@ import {
   denunciaTraceChance,
   linkOtherEnd,
   linksOfSector,
+  mapDefKey,
   MORRO_LADEIRA_TORTA,
   planAiOrders,
   resolveOrders,
   sectorDefById,
+  sectorMapDef,
   squadsInSector,
   submitOrders,
   validateOrder,
@@ -42,6 +53,7 @@ import {
   type Confronto,
   type ConfrontoBrief,
   type FactionId,
+  type LinkKind,
   type MorroState,
   type OperacaoPosture,
   type StrategicOrder,
@@ -55,6 +67,7 @@ import { showHeroesModal } from './heroesModal';
 import { showMemorial } from './memorial';
 import { loadCampaign, saveCampaign, type CampaignSave } from './storage';
 import type { App } from './app';
+import type { CampaignResultInfo } from './result';
 
 export const AUTOSAVE_SLOT = 'autosave';
 const PLAYER_FACTION: FactionId = 'bonde';
@@ -66,6 +79,67 @@ export interface CampaignBundle {
   morro: MorroState;
   arsenal: ArsenalState;
   heroes: HeroRoster;
+  /** A Confronto the player went into live and hasn't finished (C2: a reload can't erase it). */
+  liveConfronto?: string;
+}
+
+/** The way the attackers come up decides which plan they run (C2). */
+const ATTACK_BY_LINK: Record<LinkKind, AtkTemplateId> = {
+  acesso: 'escadaria',
+  beco: 'becos',
+  pinguela: 'becos',
+  laje: 'lajes',
+  trilha: 'becos',
+};
+
+/** Living heroes (standing or wounded) of a roster, in id order: who the morro's squads should be carrying. */
+export function livingHeroes(roster: HeroRoster): LivingHero[] {
+  return Object.values(roster)
+    .filter((r) => r.status === 'active' || r.status === 'wounded')
+    .sort((a, b) => (a.def.id < b.def.id ? -1 : 1))
+    .map((r) => ({ def: r.def, faction: r.faction }));
+}
+
+/** Everything a Confronto needs on the tactical side: the two plans, who maps to whom, and the morale at stake. */
+export interface ConfrontoSetup {
+  atk(grid: Grid): Plan;
+  def(grid: Grid): Plan;
+  maps: { atk: Record<string, string>; def: Record<string, string> };
+  morale: Record<'atk' | 'def', MoraleBreakdown>;
+  customDefense: boolean;
+}
+
+/**
+ * C2 · Build a Confronto's battle from the morro: the squads actually committed (kits first onto the template's
+ * anchors, Prontidão reserves on Reforço), their own heroes as they are this turn, and the morale the Arsenal and
+ * the mural lend each side. Pure apart from reading the bundle.
+ */
+export function confrontoSetup(bundle: CampaignBundle, brief: ConfrontoBrief): ConfrontoSetup {
+  const turn = bundle.morro.turn;
+  const heroFor = (h: HeroDef): HeroDef | null => {
+    const r = bundle.heroes[h.id];
+    if (!r) return null;
+    const ready = r.status === 'active' || (r.status === 'wounded' && r.woundedUntilTurn <= turn);
+    return ready ? heroForBattle(r, turn) : null;
+  };
+  const maps = { atk: {} as Record<string, string>, def: {} as Record<string, string> };
+  const tpl = ATTACK_BY_LINK[brief.confronto.linkKind] ?? 'becos';
+  return {
+    atk: (grid) => {
+      const r = planFromSquads(aiAttackPlan(grid, tpl), brief.atkSquads, [], heroFor);
+      maps.atk = r.squadMap;
+      return r.plan;
+    },
+    def: (grid) => {
+      const base = brief.defCustomPlan ?? defensePlan(grid, brief.defTemplate);
+      const r = planFromSquads(base, brief.defSquads, brief.reserveDefSquads, heroFor);
+      maps.def = r.squadMap;
+      return r.plan;
+    },
+    maps,
+    morale: confrontoMorale(bundle.morro, brief, bundle.arsenal, WEAPON_MODELS),
+    customDefense: !!brief.defCustomPlan,
+  };
 }
 
 export function createNewCampaignBundle(seed: number): CampaignBundle {
@@ -87,7 +161,7 @@ export async function loadSavedCampaignBundle(): Promise<CampaignBundle | null> 
   const save: CampaignSave | null = await loadCampaign(AUTOSAVE_SLOT);
   if (!save) return null;
   const heroes = (save.heroes as HeroRoster | undefined) ?? createStarterRoster(HEROES);
-  return { morro: save.morro, arsenal: save.arsenal, heroes };
+  return { morro: save.morro, arsenal: save.arsenal, heroes, liveConfronto: save.liveConfronto };
 }
 
 /**
@@ -130,6 +204,12 @@ export class CampaignScreen {
 
     this.app.onTap = (x, y) => this.onTapCanvas(x, y);
     this.unhook = this.app.stage.onFrame((dt) => this.frame(dt));
+    syncSquadHeroes(this.morro, livingHeroes(this.bundle.heroes));
+    // A live fight that never finished (closed tab, crash) is fought out without the player: no reload dodges it.
+    const pending = this.bundle.liveConfronto;
+    this.bundle.liveConfronto = undefined;
+    const open = pending ? this.morro.confrontos.find((c) => c.id === pending && !c.resolved) : undefined;
+    if (open && this.morro.phase === 'baque') this.launchConfronto(open, false);
     this.syncAll();
     void this.autosave();
   }
@@ -144,6 +224,7 @@ export class CampaignScreen {
         morro: this.bundle.morro,
         arsenal: this.bundle.arsenal,
         heroes: this.bundle.heroes as unknown as Record<string, unknown>,
+        liveConfronto: this.bundle.liveConfronto,
       });
     } catch {
       /* storage unavailable */
@@ -248,7 +329,7 @@ export class CampaignScreen {
     for (const g of grants) {
       for (let i = 0; i < g.rifles; i++) {
         issueWeapon(this.bundle.arsenal, {
-          modelId: i % 2 === 0 ? 'fz762' : 'carabina556',
+          modelId: i % 2 === 0 ? 'fuzil-762' : 'carabina-556',
           faction: g.faction,
           sectorId: g.sectorId,
           sectorName: g.sectorName,
@@ -300,11 +381,19 @@ export class CampaignScreen {
           () => this.bundle.heroes,
           (next) => {
             this.bundle.heroes = next;
+            syncSquadHeroes(this.morro, livingHeroes(next));
             this.syncAll();
             void this.autosave();
           },
           PLAYER_FACTION,
           this.morro.turn,
+          {
+            retire: (roster, heroId) => {
+              const sq = this.morro.squads.find((x) => x.heroes.some((hh) => hh.id === heroId));
+              const where = sq ? sectorDefById(MORRO_LADEIRA_TORTA, sq.sectorId).name : '';
+              return retireHero(roster, heroId, this.morro.turn, where);
+            },
+          },
         ),
       }, pendingPerks ? `${t('camp.btn.heroes')} ★` : t('camp.btn.heroes')),
       h('button', { class: 'cam-toggle', onclick: () => this.showChronicle() }, t('camp.btn.chronicle')),
@@ -364,6 +453,30 @@ export class CampaignScreen {
             ? sqList.map((sq) => h('span', { class: `badge ${sq.kit}` }, `${t(`kit.${sq.kit}`)}${sq.heroes[0] ? ` · ${sq.heroes[0].vulgo}` : ''}`))
             : [h('span', { class: 'desc' }, t('camp.none'))])),
       );
+
+      // Plano de Defesa (C2): drawn on this block as it stands, used whenever it's hit from below.
+      const key = mapDefKey(sectorMapDef(this.morro, def.id, 'downhill', MORRO_LADEIRA_TORTA, (id) => getMap(id)));
+      const custom = !!st.customPlan && st.customPlanKey === key;
+      const planRow = h('div', { class: 'camp-grid' },
+        h('button', {
+          disabled: sqList.length === 0,
+          onclick: () => this.editDefensePlan(def.id),
+        }, `🛡 ${t('camp.defPlan')}`));
+      if (st.customPlan) {
+        planRow.append(h('button', {
+          onclick: () => {
+            st.customPlan = undefined;
+            st.customPlanKey = undefined;
+            this.syncAll();
+            void this.autosave();
+          },
+        }, t('camp.defPlan.reset')));
+      }
+      this.inspector.append(
+        h('div', { class: 'lbl' }, custom
+          ? h('span', { class: 'plan-badge' }, `✎ ${t('camp.defPlan.custom')}`)
+          : t('camp.defPlan.template', { name: t(`tpl.${st.defenseTemplate}`) })),
+        planRow);
 
       // Economy / sector actions
       const econ = h('div', { class: 'camp-grid' });
@@ -604,11 +717,24 @@ export class CampaignScreen {
       if (!next) return;
       const secName = sectorDefById(MORRO_LADEIRA_TORTA, next.sectorId).name;
       const isPlayerAtk = next.attacker === PLAYER_FACTION;
+      const brief = buildConfrontoBrief(this.morro, next.id, MORRO_LADEIRA_TORTA, (id) => getMap(id));
+      const morale = confrontoMorale(this.morro, brief, this.bundle.arsenal, WEAPON_MODELS);
+      const us = isPlayerAtk ? morale.atk : morale.def;
+      const them = isPlayerAtk ? morale.def : morale.atk;
+      const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+      const why = [
+        us.arsenal ? t('camp.morale.arsenal', { n: signed(us.arsenal) }) : '',
+        us.mural ? t('camp.morale.mural', { n: signed(us.mural) }) : '',
+      ].filter(Boolean).join(' · ');
+      const moraleLine = us.total || them.total
+        ? h('span', { class: 'cf-morale' }, `${t('camp.morale', { us: signed(us.total), them: signed(them.total) })}${why ? ` (${why})` : ''}`)
+        : null;
       this.bannerHost.append(
         h('div', { class: 'camp-confronto' },
           h('div', { class: 'cf-head' },
             h('b', {}, next.convoyId ? `🚐 ${t('camp.confronto.ambushTitle')}: ${secName}` : `⚔ ${t('camp.confronto.title')}: ${secName}`),
-            h('span', {}, `${t(`faction.${next.attacker}`)} → ${next.defender ? t(`faction.${next.defender}`) : t('camp.neutral')} · ${t(`camp.link.${next.linkKind}`)}${next.attackEdge === 'uphill' ? ` · ${t('camp.uphill')}` : ''}`)),
+            h('span', {}, `${t(`faction.${next.attacker}`)} → ${next.defender ? t(`faction.${next.defender}`) : t('camp.neutral')} · ${t(`camp.link.${next.linkKind}`)}${next.attackEdge === 'uphill' ? ` · ${t('camp.uphill')}` : ''}`),
+            moraleLine),
           h('div', { class: 'cf-acts' },
             h('button', {
               class: 'btn',
@@ -624,18 +750,20 @@ export class CampaignScreen {
 
   private launchConfronto(conf: Confronto, playLive: boolean): void {
     const brief = buildConfrontoBrief(this.morro, conf.id, MORRO_LADEIRA_TORTA, (id) => getMap(id));
+    const setup = confrontoSetup(this.bundle, brief);
     if (!playLive) {
       const grid = buildGrid(brief.mapDef);
       const b = new Battle({
         grid,
         kits: KITS,
-        atk: aiAttackPlan(grid, 'becos'),
-        def: defensePlan(grid, brief.defTemplate),
+        atk: setup.atk(grid),
+        def: setup.def(grid),
         seed: brief.seed,
         tod: brief.tod,
+        moraleBonus: { atk: setup.morale.atk.total, def: setup.morale.def.total },
       });
       const result = b.runToEnd();
-      this.finalizeConfronto(brief, b, result);
+      this.finalizeConfronto(brief, b, result, setup);
       return;
     }
 
@@ -644,47 +772,42 @@ export class CampaignScreen {
     this.bannerHost.innerHTML = '';
     this.view.diveTo(conf.sectorId, this.app.stage.camera, this.app.stage.controls.target, () => {
       this.diving = false;
-      this.enterLiveBattle(brief);
+      this.enterLiveBattle(brief, setup);
     });
   }
 
-  private enterLiveBattle(brief: ConfrontoBrief): void {
+  private enterLiveBattle(brief: ConfrontoBrief, setup: ConfrontoSetup): void {
     const playerSide = brief.confronto.attacker === PLAYER_FACTION ? 'atk' : 'def';
-    const bondeAvail = availableHeroes(this.bundle.heroes, PLAYER_FACTION, this.morro.turn).map((r) =>
-      heroForBattle(r, this.morro.turn),
-    );
-    const firmaAvail = availableHeroes(this.bundle.heroes, AI_FACTION, this.morro.turn).map((r) =>
-      heroForBattle(r, this.morro.turn),
-    );
-    const atkHeroes = brief.confronto.attacker === PLAYER_FACTION ? bondeAvail : firmaAvail;
-    const defHeroes = brief.confronto.defender === PLAYER_FACTION ? bondeAvail : firmaAvail;
-
-    const attachHeroes = (plan: Plan, heroes: ReturnType<typeof heroForBattle>[]): Plan => ({
-      ...plan,
-      squads: plan.squads.map((sq, i) => ({
-        ...sq,
-        heroes: i < heroes.length ? [heroes[i]] : [],
-      })),
-    });
-
-    this.app.playCampaignBattle(
+    const back = () => this.app.resumeCampaign(this.bundle);
+    this.app.playCampaignBattle({
       brief,
       playerSide,
-      (grid) => attachHeroes(aiAttackPlan(grid, 'becos'), atkHeroes),
-      (grid) => attachHeroes(brief.defCustomPlan ?? defensePlan(grid, brief.defTemplate), defHeroes),
-      (result, battle) => {
-        this.finalizeConfronto(brief, battle, result);
-        this.app.resumeCampaign(this.bundle);
+      atk: setup.atk,
+      def: setup.def,
+      moraleBonus: { atk: setup.morale.atk.total, def: setup.morale.def.total },
+      onStart: () => {
+        this.bundle.liveConfronto = brief.confronto.id;
+        void this.autosave();
       },
-    );
+      onCancel: back,
+      finalize: (result, battle, quit) => ({ ...this.finalizeConfronto(brief, battle, result, setup), quit, onBack: back }),
+    });
   }
 
-  private finalizeConfronto(brief: ConfrontoBrief, battle: Battle, result: BattleResult): void {
-    const sectorName = sectorDefById(MORRO_LADEIRA_TORTA, brief.confronto.sectorId).name;
+  /**
+   * Take a finished Confronto into the morro: heroes (XP, wounds, deaths, vulgos), the Arsenal, who walked away,
+   * the sector, the heroes' squads, autosave. Returns what the result card should say about it.
+   */
+  private finalizeConfronto(
+    brief: ConfrontoBrief, battle: Battle, result: BattleResult, setup: ConfrontoSetup,
+  ): Omit<CampaignResultInfo, 'onBack'> {
+    const conf = brief.confronto;
+    const sectorName = sectorDefById(MORRO_LADEIRA_TORTA, conf.sectorId).name;
     const turnBefore = this.morro.turn;
+    const before = this.bundle.heroes;
     const heroRng = new Rng(brief.seed ^ (turnBefore * 0x517cc1b7));
-    this.bundle.heroes = applyBattleToHeroes(this.bundle.heroes, result, battle, sectorName, turnBefore, heroRng);
-    applyBattleToArsenal({
+    this.bundle.heroes = applyBattleToHeroes(before, result, battle, sectorName, turnBefore, heroRng);
+    const weapons = applyBattleToArsenal({
       arsenal: this.bundle.arsenal,
       brief,
       result,
@@ -695,12 +818,68 @@ export class CampaignScreen {
       seed: brief.seed,
       nicknames: LEGENDARY_NICKNAMES,
     });
-    applyConfrontoResult(this.morro, { confrontoId: brief.confronto.id, result });
+    applyConfrontoResult(this.morro, {
+      confrontoId: conf.id,
+      result,
+      survivingAtkIds: survivingSquadIds(battle, result, 'atk', setup.maps.atk, conf.atkSquadIds),
+      survivingDefIds: survivingSquadIds(battle, result, 'def', setup.maps.def, [...conf.defSquadIds, ...conf.reserveDefSquadIds]),
+    });
+    syncSquadHeroes(this.morro, livingHeroes(this.bundle.heroes));
     if (this.morro.phase === 'orders') {
       this.bundle.heroes = healHeroes(this.bundle.heroes, this.morro.turn);
     }
+    if (this.bundle.liveConfronto === conf.id) this.bundle.liveConfronto = undefined;
     void this.autosave();
     if (this.root.isConnected) this.syncAll();
+
+    const levelUps: Record<string, number> = {};
+    const newVulgos: Record<string, string> = {};
+    for (const hr of result.heroes) {
+      const a = before[hr.heroId];
+      const b = this.bundle.heroes[hr.heroId];
+      if (!a || !b) continue;
+      if (levelOf(b.xp) > levelOf(a.xp)) levelUps[hr.heroId] = levelOf(b.xp);
+      if (b.earnedVulgos.length > a.earnedVulgos.length) newVulgos[hr.heroId] = b.earnedVulgos[b.earnedVulgos.length - 1];
+    }
+    const owner = this.morro.sectors[conf.sectorId].owner;
+    return {
+      sectorName,
+      playerFaction: PLAYER_FACTION,
+      owner,
+      captured: result.winner === 'atk' && !conf.convoyId,
+      levelUps,
+      newVulgos,
+      weapons,
+    };
+  }
+
+  /** C2 · Draw this sector's Plano de Defesa on its diorama, with the squads standing in it now. */
+  private editDefensePlan(sectorId: string): void {
+    const mapDef = sectorMapDef(this.morro, sectorId, 'downhill', MORRO_LADEIRA_TORTA, (id) => getMap(id));
+    const key = mapDefKey(mapDef);
+    const st = this.morro.sectors[sectorId];
+    const turn = this.morro.turn;
+    const squads = squadsInSector(this.morro, sectorId, PLAYER_FACTION);
+    const back = () => this.app.resumeCampaign(this.bundle);
+    this.app.editCampaignDefense({
+      mapDef,
+      tod: this.morro.tod,
+      plan: (grid) => {
+        const base = st.customPlan && st.customPlanKey === key ? st.customPlan : defensePlan(grid, st.defenseTemplate);
+        return planFromSquads(base, squads, [], (hd) => {
+          const r = this.bundle.heroes[hd.id];
+          return r && (r.status === 'active' || r.status === 'wounded') ? heroForBattle(r, turn) : null;
+        }).plan;
+      },
+      onSave: (plan) => {
+        // Heroes are resolved again on the night of the fight; the plan keeps only the ground.
+        st.customPlan = { ...plan, squads: plan.squads.map((sq) => ({ ...sq, heroes: [] })) };
+        st.customPlanKey = key;
+        void this.autosave();
+        back();
+      },
+      onCancel: back,
+    });
   }
 
   private showChronicle(): void {

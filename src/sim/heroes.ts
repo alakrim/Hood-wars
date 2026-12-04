@@ -233,6 +233,11 @@ export function choosePerk(roster: HeroRoster, heroId: string, perkId: string): 
   return out;
 }
 
+/** Who can choose to walk away (C2): the living who have been through enough to choose it, not a fresh moleque. */
+export function canRetire(r: HeroRecord): boolean {
+  return (r.status === 'active' || r.status === 'wounded') && (r.rank !== 'moleque' || r.battles >= 2);
+}
+
 /** Leaving the life (design bible §1.1, §9.9): an ending worth earning. */
 export function retireHero(roster: HeroRoster, heroId: string, turn: number, sectorName: string): HeroRoster {
   const out = clone(roster);

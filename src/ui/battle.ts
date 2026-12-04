@@ -21,6 +21,8 @@ export interface BattleScreenOptions {
   /** Defesa ao vivo: seconds to turn squads before the fight starts. */
   refacing?: number;
   onEnd(result: BattleResult, battle: Battle): void;
+  /** Campaign (C2): ✕ doesn't erase the fight. The screen closes and this decides what happens to the battle. */
+  onQuit?(battle: Battle): void;
 }
 
 const CALLS: CallId[] = ['avanca', 'segura', 'recua', 'sinal'];
@@ -115,7 +117,7 @@ export class BattleScreen {
       this.directorBtn,
       this.o.replay ? h('div', { class: 'speed' }, ...[1, 2, 4].map((s) => h('button', { class: s === this.speed ? 'on' : '', onclick: (e: Event) => this.setSpeed(s, e.target as HTMLElement) }, `${s}×`)),
         h('button', { onclick: () => this.skip() }, '⏭')) : null,
-      h('button', { class: 'iconbtn', onclick: () => this.app.menu(), 'aria-label': 'menu' }, '✕'),
+      h('button', { class: 'iconbtn', onclick: () => this.quit(), 'aria-label': 'menu' }, '✕'),
     );
     this.root.append(this.labels.el, top, this.radio, this.app.slicer());
 
@@ -464,6 +466,15 @@ export class BattleScreen {
     while (this.radio.children.length > 4) this.radio.firstElementChild?.remove();
     setTimeout(() => { line.style.opacity = '0'; }, 5200);
     setTimeout(() => line.remove(), 6000);
+  }
+
+  private quit(): void {
+    if (!this.o.onQuit) {
+      this.app.menu();
+      return;
+    }
+    this.destroy();
+    this.o.onQuit(this.b);
   }
 
   destroy(): void {

@@ -354,3 +354,30 @@ button:disabled { opacity: 0.35; cursor: default; }
 .chron-row { display: flex; gap: 10px; font-size: 13px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .chron-when { font-family: var(--display); font-weight: 700; color: var(--sodium); white-space: nowrap; }
 
+
+/* ---------- C2 · bridge & consequence ---------- */
+.modal .row2 { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.menu .camp-row { display: flex; gap: 14px; margin-top: -4px; }
+.menu .camp-row .small { padding: 2px 2px; font-size: 14px; }
+.save-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.save-row.current .save-info b { color: var(--sodium); }
+.save-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.save-info b { font-family: var(--display); font-size: 17px; letter-spacing: 0.03em; }
+.save-info span { font-size: 12px; color: var(--muted); }
+.save-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.save-acts button { background: #1b1f28; border: 1px solid var(--line); border-radius: 3px; padding: 5px 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.03em; }
+.save-acts button.danger { color: #ff9c92; border-color: rgba(255,90,74,0.4); }
+.res-morro { margin-top: 2px; }
+.res-line { font-size: 13px; padding: 3px 0; border-bottom: 1px solid var(--line); color: #d6d0c4; }
+.res-line.hot { color: #ffb3aa; }
+.res-line.legend { color: var(--sodium); }
+.fate .xp.up { margin-right: 8px; color: #9de89a; }
+.fate-vulgo { font-size: 12px; color: var(--sodium); margin-top: 1px; }
+.retire-row { display: flex; justify-content: flex-end; margin-top: 2px; }
+.retire-btn { background: transparent; color: #8c8980; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 0; border-bottom: 1px dotted #5d5a53; }
+.retire-ask { margin-top: 6px; padding-top: 6px; border-top: 1px solid #5d5a53; }
+.retire-ask p { margin: 0 0 6px; font-size: 12px; line-height: 1.35; color: #d8d2c6; }
+.retire-acts { display: flex; gap: 6px; justify-content: flex-end; }
+.retire-go { background: #3a3d45 !important; color: var(--text) !important; }
+.plan-badge { color: var(--def); text-transform: none; letter-spacing: 0.02em; font-size: 11.5px; font-weight: 700; }
+.camp-confronto .cf-head span.cf-morale { display: block; margin-top: 2px; color: #d6d0c4; }

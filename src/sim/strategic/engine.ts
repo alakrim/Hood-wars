@@ -11,7 +11,7 @@
  */
 
 import type { MapDef } from '../grid';
-import { generateSectorMap } from '../mapgen';
+import { generateSectorMap, type AttackEdge } from '../mapgen';
 import { TIME_OF_DAY_ORDER, type HeroDef, type KitId, type TimeOfDay } from '../types';
 import {
   linkDefById,
@@ -866,6 +866,65 @@ function findProntidaoReserves(
 }
 
 /**
+ * The tactical diorama a sector stands as right now, seen from one attack edge: the hand-authored block when it is
+ * untouched and approached from below; otherwise mapgen with its puxadinho floors and battle scars.
+ */
+export function sectorMapDef(
+  state: MorroState,
+  sectorId: string,
+  attackEdge: AttackEdge = 'downhill',
+  graph: MorroGraph = MORRO_LADEIRA_TORTA,
+  mapLookup?: (mapId: string) => MapDef | undefined,
+): MapDef {
+  const def = sectorDefById(graph, sectorId);
+  const st = state.sectors[sectorId];
+  const useHandAuthored =
+    def.mapId && mapLookup && st.puxadinho === 0 && st.scarCells.length === 0 && attackEdge === 'downhill';
+  return (
+    (useHandAuthored ? mapLookup(def.mapId!) : undefined) ??
+    generateSectorMap({
+      seed: def.seed,
+      archetype: def.archetype,
+      id: `${def.id}-t${state.turn}`,
+      name: def.name,
+      attackEdge,
+      puxadinho: st.puxadinho,
+      scars: st.scarCells,
+    })
+  );
+}
+
+/**
+ * Fingerprint of a diorama's layout (rows, bands, deploy zones, exits, spawns), so a saved Plano de Defesa is only
+ * used on the block, and the approach, it was drawn for. An uphill raid flips the zones and gets the template.
+ */
+export function mapDefKey(m: MapDef): string {
+  let h = 0x811c9dc5;
+  const mix = (v: number) => {
+    h = Math.imul(h ^ (v | 0), 0x01000193) >>> 0;
+  };
+  for (const row of m.rows) {
+    for (let i = 0; i < row.length; i++) mix(row.charCodeAt(i));
+    mix(10);
+  }
+  for (const [a, b, l] of m.bands) {
+    mix(a);
+    mix(b);
+    mix(l);
+  }
+  mix(m.atkDeployMaxY);
+  mix(m.defDeployMinY);
+  for (const list of [m.defExits, m.atkSpawn, m.defSpawn]) {
+    mix(list.length);
+    for (const [x, y] of list) {
+      mix(x);
+      mix(y);
+    }
+  }
+  return `${m.rows.length}x${m.rows[0]?.length ?? 0}:${h.toString(16)}`;
+}
+
+/**
  * Build the tactical ConfrontoBrief for a queued Confronto, linking strategic sector state
  * (`puxadinho`, `scarCells`, `attackEdge`, `tod`, `intelLevel`) straight into `mapgen` / `Battle`.
  */
@@ -877,23 +936,8 @@ export function buildConfrontoBrief(
 ): ConfrontoBrief {
   const conf = state.confrontos.find((c) => c.id === confrontoId);
   if (!conf) throw new Error(`unknown confronto: ${confrontoId}`);
-  const def = sectorDefById(graph, conf.sectorId);
   const st = state.sectors[conf.sectorId];
-
-  // Use hand-authored block when unmodified & downhill; otherwise generate dynamically with puxadinho/scars/uphill!
-  const useHandAuthored =
-    def.mapId && mapLookup && st.puxadinho === 0 && st.scarCells.length === 0 && conf.attackEdge === 'downhill';
-  const mapDef =
-    (useHandAuthored ? mapLookup(def.mapId!) : undefined) ??
-    generateSectorMap({
-      seed: def.seed,
-      archetype: def.archetype,
-      id: `${def.id}-t${state.turn}`,
-      name: def.name,
-      attackEdge: conf.attackEdge,
-      puxadinho: st.puxadinho,
-      scars: st.scarCells,
-    });
+  const mapDef = sectorMapDef(state, conf.sectorId, conf.attackEdge, graph, mapLookup);
 
   const intel = computeIntel(state, conf.attacker, graph)[conf.sectorId];
   const byId = (ids: readonly string[]) =>
@@ -908,7 +952,8 @@ export function buildConfrontoBrief(
     defSquads: byId(conf.defSquadIds),
     reserveDefSquads: byId(conf.reserveDefSquadIds),
     defTemplate: st.defenseTemplate,
-    defCustomPlan: st.customPlan,
+    // A Plano de Defesa is drawn on one diorama: if the block changed (puxadinho, scars, an uphill raid), it no longer fits.
+    defCustomPlan: st.customPlan && st.customPlanKey === mapDefKey(mapDef) ? st.customPlan : undefined,
     puxadinho: st.puxadinho,
     scarCells: [...st.scarCells],
     attackEdge: conf.attackEdge,

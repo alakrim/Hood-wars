@@ -109,6 +109,8 @@ export interface SectorState {
   defenseTemplate: DefTemplateName;
   /** Optional player-edited tactical Plano de Defesa. */
   customPlan?: Plan;
+  /** `mapDefKey` of the diorama `customPlan` was drawn on (it is ignored on any other layout). */
+  customPlanKey?: string;
   /** Vulgos of fallen defender heroes commemorated on walls here (design bible §5.12). */
   muralVulgos: string[];
   /** Chosen posture if an Operação hits this sector at Madrugada. */
