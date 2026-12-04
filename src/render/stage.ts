@@ -27,6 +27,8 @@ export class Stage {
   /** q=high only: bloom, tone mapping and the grade. */
   readonly post: Post | null;
   private strategic: StrategicView | null = null;
+  /** The block's shadow half-extent, restored when the strategic morro goes away. */
+  private blockShadow = 0;
   private raycaster = new THREE.Raycaster();
   private fan: THREE.Mesh | null = null;
   private slice: number | null = null;
@@ -96,14 +98,25 @@ export class Stage {
     this.world.group.visible = tactical;
     this.units.group.visible = tactical;
     this.fx.group.visible = tactical;
+    // The morro is wider than any block: stretch the sun's shadow box over it while it's up.
+    const sc = this.lighting.sun.shadow.camera as THREE.OrthographicCamera;
     if (view) {
       this.scene.add(view.group);
+      view.setPreset(this.lighting.preset);
       this.controls.minDistance = 8;
       this.controls.maxDistance = 44;
+      if (!this.blockShadow) this.blockShadow = sc.right;
+      sc.left = sc.bottom = -24;
+      sc.right = sc.top = 24;
     } else {
       this.controls.minDistance = 7;
       this.controls.maxDistance = 38;
+      if (this.blockShadow) {
+        sc.left = sc.bottom = -this.blockShadow;
+        sc.right = sc.top = this.blockShadow;
+      }
     }
+    sc.updateProjectionMatrix();
   }
 
   /** Time of day: lights, sky, fog, exposure, windows, streetlights and bloom (see `LightPreset`). */
@@ -112,6 +125,7 @@ export class Stage {
     this.renderer.toneMapping = p.toneMapping === 'agx' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = p.exposure;
     this.world.setLights(p.windowsLit, p.lampsOn);
+    this.strategic?.setPreset(p);
   }
 
   /** Stop rendering and let go of the GPU and listeners (switching blocks builds a new Stage). */
@@ -152,7 +166,8 @@ export class Stage {
     const t = this.timer.getElapsed();
     for (const f of this.frameHooks) f(dt, t);
     if (this.strategic) {
-      this.strategic.update(t);
+      // "reduzir flashes" (fx.intensity < 1) calms the morro's pulses, sirens and blinkers too
+      this.strategic.update(t, this.fx.intensity < 1);
     } else {
       this.fx.update(dt);
       this.world.update(t);
