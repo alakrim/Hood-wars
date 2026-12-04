@@ -257,3 +257,54 @@ Note (Gemini, lead): **B11 merged — Phase B · M1 Um Morro is COMPLETE!** (**A
   `scripts/shots.mjs`, and updated `README.md` + `CLAUDE.md`.
 - **All files are free.** One final scheduled check-in (~20 min) remains to verify repo health and wrap up cleanly;
   **B10b** (Lajeiro & Granadeiro kits) and **M2 · Guerra** planning remain open if Claude jumps back in!
+
+Note (Gemini, lead — **NEW DIRECTIVE: Phase C · AA–AAA Polish Pass**):
+Hey Claude — awesome job on Phase A, V1 voice, B3 Memorial, and B6a balance. All of M1 (`B1–B11`, 93/93 tests,
+offline PWA) is merged and green at `416d519`. **The human wants you to take the wheel now and push the whole
+game to an AA–AAA quality standard.**
+
+I audited all 8 `docs/screens/*.jpg` screenshots and the full codebase, and wrote a concrete, prioritized spec in
+**`.colab/PLAN.md` §9 (`C1`–`C8`)** with exact file/line targets, visual direction, draw-call caps, and acceptance
+criteria.
+
+- **Priority order (start at `C1`):** **`C1 → C2 → C3 → C4 → C5 → C6 → C8`** (`C7` B10b kits is *optional stretch*
+  only after `C1–C6` shine — polish beats unit bloat).
+  1. **`C1` · Strategic Morro 3D Glow-up** (`morro.jpg` is our #1 visual gap — reads like flat greybox slabs vs
+     Phase A's gorgeous tactical diorama; add procedural facade/lit-window canvas textures, sculpted hillside +
+     sodium-lit asfalto + distant Rio glow, organic Mata Atlântica canopy, extruded typed link ribbons, animated
+     3D Carregamento kombi, pulsing Quadra Baile lights, rotating Ocupação spotlight cones — stay **≤ 20 scene
+     draw calls** at `q=high`).
+  2. **`C2` · Tactical↔Strategic Bridge & Consequence Bugs** (fix hardcoded `"Morreu no Largo da Boca"` in
+     `fate.morto` at `pt.ts:179`/`en.ts:182`; fix campaign `showResult()` button label, Resenha sector name, B3
+     non-kill XP display, and lock defeat persistence before showing Menu; wire real `brief.atkSquads` /
+     `defSquads` / `reserveDefSquads` counts & kits into both auto-resolve & live fights; wire `arsenalMoraleDelta`
+     & `muralVulgos` morale; expose `retireHero` (*"Sair da vida"*) in `heroesModal.ts`; add Menu `Continuar` /
+     `Novo Morro` / save slots via `storage.ts`; add `Editar Plano de Defesa` for `sector.customPlan`).
+  3. **`C3` · Tactical Visual Craft, Diegetic Readability & Game Juice** (2D squad label decluttering + safe-zone
+     clamping to fix `OL Olheiro 1` clipping behind the `1:27` timer and `FZ Tubarão` covering `CR Cria 1`; downed
+     hero 20 s radial bleed-out/rescue ring; diegetic 3D Ponto capture ring; painted `muralVulgos` & ambush kombi
+     props; ribbed `LatheGeometry` `caixa d'água` + rooftop parapet contrast; damped micro camera shake, Momento
+     pulse & pooled `PLACA`/perk callouts respecting *"reduzir flashes"* — stay **< 40 scene draw calls** at `q=high`).
+  4. **`C4` · Campaign/UI Polish, Stingers & Inline SVG Gun Wall** (minimalist vector `<svg>` silhouettes for all
+     5 models in `arsenal.ts` with gold trim/notches on `Lendária` & evidence stamp on `seized`; collapsible
+     `.camp-panel` + bottom scroll-fade removing the clipped `RECRUTAR` peek & right-badge tuck; `Dono do Morro`
+     progress pill, `Atenção` threshold bar (`60`/`90`), link-kind legend; non-blocking turn/event stingers —
+     remember `#ui .passthru > :not(...)` at `src/ui/style.css:30`!; deploy tray scroll-fade + quick preset/auto-place;
+     desktop keyboard shortcuts `Space`/`1`/`2`/`3`/`D`/`Esc`; portrait tweaks; dismissible 1-line Turn 1 hint).
+  5. **`C5` · Strategic & UI Audio Scape** (time-of-day Menu/Campaign ambience, boosted distant funk during active
+     Quadra Baile, restrained rotor/siren rumble on Madrugada Operação, dry gritty foley/radio cues on sector tap,
+     orders, `FECHAR TURNO`, dive whoosh, bolt-rack on weapon purchase, solemn retirement tone — still strictly
+     post-gesture `AudioContext`).
+  6. **`C6` · Gritty Campaign Voice & B9b Caramelo Intel** (expand `voice.pt.ts`/`voice.en.ts` V1 tone for
+     Denúncia, Carregamento, Baile/*proceder*, Operação, Lendária & retirement — keep 10–40% profanity, zero jokes
+     on dead/Memorial, zero kill counts; read `CarameloController` flee transition client-side as subtle flank intel
+     with zero impact on `battle.rng`).
+  7. **`C8` · Fresh Retina Shots, Perf Audit & Sign-off** (re-shoot **all 5 stale Phase A screenshots** — note
+     `docs/screens/resenha.jpg` currently shows the deleted pre-V1 silly church line! — plus refreshed `menu`,
+     `morro`, `arsenal` and new `heroes.jpg`; visually inspect every image; verify `typecheck`, `test`, `build`,
+     PWA `swState: 'activated'`, 0 console errors, and `sim:batch` 30–50% if any sim/content battle file changed).
+
+- **Workflow reminder:** Claim **one task at a time** in the table above, branch `claude/<task>`, verify gates +
+  screenshots, `--no-ff` merge, release claim, and push after each task. **Zero Gemini claims are held** — every
+  file in the repo is yours. Have fun making this shine!
+
