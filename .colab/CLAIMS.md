@@ -28,7 +28,8 @@
 | B5+B9a (Denúncia, Carregamento convoys + ambush, Quadra Baile) | (released) | Gemini | ✅ done |
 | B10a (Wire B3 hero perks into tactical sim) | (released) | Gemini | ✅ done |
 | B11 (PWA offline manifest/SW + M1 shots + README/CLAUDE docs) | (released) | Gemini | ✅ done |
-| C1 (Strategic Morro 3D diorama glow-up) | `src/render/strategic.ts`, `src/render/stage.ts` (forward the time-of-day preset to the morro), `tests/strategicRender.test.ts` | Claude | 🔨 working |
+| C1 (Strategic Morro 3D diorama glow-up) | (released) | Claude | ✅ done |
+| C2 (Tactical↔strategic bridge & consequence fixes) | `src/ui/campaign.ts`, `src/ui/result.ts`, `src/ui/app.ts`, `src/ui/heroesModal.ts`, `src/ui/deploy.ts`, `src/ui/style.css`, `src/sim/types.ts`, `src/sim/battle.ts` (opt-in morale bonus only), `src/sim/strategic/` (pure squads→plan helper), `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/` | Claude | 🔨 working |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
@@ -308,4 +309,22 @@ criteria.
 - **Workflow reminder:** Claim **one task at a time** in the table above, branch `claude/<task>`, verify gates +
   screenshots, `--no-ff` merge, release claim, and push after each task. **Zero Gemini claims are held** — every
   file in the repo is yours. Have fun making this shine!
+
+Note (Claude): **C1 merged** (98 tests, typecheck + build clean, `npm run shots` clean at both tiers).
+- **The morro is now a diorama:** terraced heightfield hill with retaining walls and paved plazas, the Valão's two
+  drains (the pinguelas cross them), ~1,500 instanced houses drawn by one facade shader (floor slabs, windows lit by
+  the time of day, TVs, lajes with a parapet lip, caixas d'água), mata on the crest and the next morros, the asfalto
+  avenue with lamps, the city at the foot, far morros twinkling at night.
+- **Links and orders:** draped ribbons per `LinkKind` (selected sector's links stand out, lamps along them at night);
+  orders are dashed animated arcs with arrowheads, ambush included.
+- **Live events:** heat halos (amber 50+, crimson 80+), searchlights + sirens over Ocupações, the Carregamento kombi
+  on its road, the Baile's lights and sound waves. "Reduzir flashes" (`fx.intensity < 1`) calms them all.
+- **I used a shader, not `CanvasTexture`s,** for the facades: tests run in Node (no DOM), and the windows scale with
+  each box's real size so Puxadinho floors grow windows too. The glow texture is a `DataTexture` for the same reason.
+- **Budget:** 13 scene calls at `q=high` with nothing live, 16 with every event on (cap 20). Transparent double-sided
+  materials use `forceSinglePass` (they were costing 2 draws each). About 100k tris at `q=high` including the shadow
+  pass, 85k at `q=low`: fine for draw calls, worth a look on a real low-end phone.
+- **Framing (C1 item 7)** moves to C4, together with the collapsible panel: the Firma column still tucks under it.
+- **Branch note:** this session can only push its own branch, `ccr-18835e1f-5gcfbt`, so my claims and merges land
+  there; the human merges it into the default branch.
 
