@@ -63,6 +63,8 @@ export interface Squad {
   facing: Dir8;
   sup: number;
   morale: number;
+  /** Morale ceiling: 100 + the side's campaign `moraleBonus` (100 in skirmish). */
+  moraleMax: number;
   routing: boolean;
   reserve: boolean;
   trigger: Trigger | null;
@@ -162,7 +164,16 @@ export interface BattleOptions {
   live?: Partial<Record<Side, boolean>>;
   /** Deployment preview: skip the barricade LOS re-bake (cheap intel while placing). */
   preview?: boolean;
+  /**
+   * Campaign only (C2): starting morale shift per side, from Lendária rifles and the mural of the fallen.
+   * Clamped to ±MORALE_BONUS_CAP. The side's morale ceiling moves with it: a squad facing a Lendária stays shaken.
+   * Omitted = 0, which leaves every skirmish and the balance harness bit-for-bit identical.
+   */
+  moraleBonus?: Partial<Record<Side, number>>;
 }
+
+/** Largest starting-morale shift a campaign battle can hand one side. */
+export const MORALE_BONUS_CAP = 20;
 
 const FRONT_OFFSET: ReadonlyArray<readonly [number, number]> = [
   [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1],
@@ -185,6 +196,8 @@ export class Battle {
   reforcoCalled: Record<Side, boolean> = { atk: false, def: false };
   reforcoArrival: Record<Side, number> = { atk: -1, def: -1 };
   live: Record<Side, boolean>;
+  /** Clamped campaign morale shift per side (0 in skirmish). */
+  readonly moraleBonus: Record<Side, number>;
   ponto: PontoState = 'empty';
   endTick = sec(BATTLE_SECONDS);
   overtime = false;
@@ -204,6 +217,8 @@ export class Battle {
     this.rng = new Rng(opts.seed);
     this.tod = opts.tod ?? 'noite';
     this.live = { atk: !!opts.live?.atk, def: !!opts.live?.def };
+    const mb = (v: number | undefined) => Math.max(-MORALE_BONUS_CAP, Math.min(MORALE_BONUS_CAP, Math.round(v ?? 0)));
+    this.moraleBonus = { atk: mb(opts.moraleBonus?.atk), def: mb(opts.moraleBonus?.def) };
     this.schedule = {
       atk: (opts.atk.schedule ?? []).map((s) => ({ ...s })),
       def: (opts.def.schedule ?? []).map((s) => ({ ...s })),
@@ -255,7 +270,7 @@ export class Battle {
     const size = kit.squadSize;
     const sq: Squad = {
       idx, id: sp.id, side, kit, plan: sp, soldiers: [], posture: sp.posture, facing: sp.facing,
-      sup: 0, morale: 100, routing: false, reserve: !!sp.reserve, trigger: sp.trigger ?? null,
+      sup: 0, morale: 100 + this.moraleBonus[side], moraleMax: 100 + this.moraleBonus[side], routing: false, reserve: !!sp.reserve, trigger: sp.trigger ?? null,
       triggerFired: false, signal: false, lastFiredAt: -9999, lastCasualty: -9999, pinnedAnnounced: -9999,
       buff: null, ambushUntil: -1, ambushSprung: false, goalKey: '', dirty: true, sfMean: 5, dispMean: 5,
       startSize: size,
@@ -438,7 +453,7 @@ export class Battle {
       if (call === 'avanca') this.setPosture(q, 'avancar');
       else if (call === 'segura') {
         this.setPosture(q, 'segurar');
-        q.morale = Math.min(100, q.morale + 12);
+        q.morale = Math.min(q.moraleMax, q.morale + 12);
         q.sup = Math.max(0, q.sup - 10);
       } else if (call === 'recua') this.setPosture(q, 'recuar');
       else q.signal = true;
@@ -466,7 +481,7 @@ export class Battle {
     } else {
       q.buff = { type: m, until: this.tick + sec(6) };
       q.sup = 0;
-      if (m === 'pulaLaje') q.morale = Math.min(100, q.morale + 15);
+      if (m === 'pulaLaje') q.morale = Math.min(q.moraleMax, q.morale + 15);
     }
     this.emit({ t: 'momento', tick: this.tick, side: s.side, soldier: s.id, momento: m });
     return true;
@@ -622,7 +637,7 @@ export class Battle {
       }
       if (q.sup < 25 && t - q.lastCasualty > sec(5)) {
         const boost = this.nearbyFriendlyPerk(q.side, act[0].node, 'vozDeComando', 4.5) ? 3.5 : 2.5;
-        q.morale = Math.min(100, q.morale + boost / TICK_HZ);
+        q.morale = Math.min(q.moraleMax, q.morale + boost / TICK_HZ);
       }
 
       if (q.sup > 30 && act.some((s) => s.to >= 0 && this.g.nodes[s.to].level > this.g.nodes[s.node].level)) {
@@ -1118,7 +1133,7 @@ export class Battle {
     killer.kills++;
     q.lastCasualty = this.tick;
     const kq = this.squads[killer.squad];
-    kq.morale = Math.min(100, kq.morale + 4);
+    kq.morale = Math.min(kq.moraleMax, kq.morale + 4);
     if (e.hero) {
       e.status = 'downed';
       e.hp = 0;

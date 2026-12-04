@@ -1,4 +1,5 @@
 import {
+  canRetire,
   choosePerk,
   levelOf,
   memorialOf,
@@ -11,10 +12,16 @@ import { t } from '../i18n';
 import { h } from './dom';
 import { showMemorial } from './memorial';
 
+export interface HeroesModalOptions {
+  /** C2 · "Sair da vida": returns the roster with this hero retired into the Memorial. */
+  retire?(roster: HeroRoster, heroId: string): HeroRoster;
+}
+
 /**
  * B7 · Hero Ficha modal integrating Claude's B3 HeroRoster:
  * - Shows rank, XP, 5 stats, wounds, earned embarrassment vulgos (with stories),
  *   pending 1-of-2 level-up perk choices (`choosePerk`), and a direct link to the Memorial.
+ * - C2: "Sair da vida", behind two quiet confirmations; there is no undo.
  */
 export function showHeroesModal(
   host: HTMLElement,
@@ -22,8 +29,11 @@ export function showHeroesModal(
   setRoster: (next: HeroRoster) => void,
   faction: FactionId,
   turn: number,
+  opts: HeroesModalOptions = {},
 ): void {
   const modal = h('div', { class: 'modal', onclick: (e: Event) => { if (e.target === modal) modal.remove(); } });
+  /** Hero id → how far into walking away the player has gone (1: asked, 2: last word). */
+  const leaving = new Map<string, 1 | 2>();
 
   const renderCard = (r: HeroRecord) => {
     const g = r.def.gender;
@@ -64,6 +74,31 @@ export function showHeroesModal(
 
     const wounds = r.wounds ?? [];
 
+    let retireEl: HTMLElement | null = null;
+    if (opts.retire && canRetire(r)) {
+      const step = leaving.get(r.def.id);
+      const stay = h('button', { class: 'btn ghost small-btn', onclick: () => { leaving.delete(r.def.id); render(); } }, t('heroes.retire.stay'));
+      retireEl = !step
+        ? h('div', { class: 'retire-row' },
+            h('button', { class: 'retire-btn', onclick: () => { leaving.set(r.def.id, 1); render(); } }, t('heroes.retire')))
+        : h('div', { class: 'retire-ask' },
+            h('p', {}, t(step === 1 ? 'heroes.retire.ask' : 'heroes.retire.sure', { vulgo: r.def.vulgo, g })),
+            h('div', { class: 'retire-acts' },
+              stay,
+              h('button', {
+                class: 'btn small-btn retire-go',
+                onclick: () => {
+                  if (step === 1) {
+                    leaving.set(r.def.id, 2);
+                  } else {
+                    leaving.delete(r.def.id);
+                    setRoster(opts.retire!(getRoster(), r.def.id));
+                  }
+                  render();
+                },
+              }, t(step === 1 ? 'heroes.retire.go' : 'heroes.retire.confirm', { g }))));
+    }
+
     return h('div', { class: `hero-card ${r.status}` },
       h('div', { class: 'hero-top' },
         h('b', {}, r.def.vulgo),
@@ -78,7 +113,8 @@ export function showHeroesModal(
         ? h('div', { class: 'hero-tags' }, ...wounds.map((w) => h('span', { class: 'wtag' }, t(`wound.${w}`))))
         : null,
       vulgoEls.length ? h('div', { class: 'vulgo-box' }, ...vulgoEls) : null,
-      offerEl);
+      offerEl,
+      retireEl);
   };
 
   const render = () => {

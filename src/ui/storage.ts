@@ -19,6 +19,8 @@ export interface CampaignSave {
   arsenal: ArsenalState;
   /** Optional persistent HeroRoster from B3 (typed flexibly so B3 & B8 stay decoupled). */
   heroes?: Record<string, unknown>;
+  /** C2: a Confronto the player went into live and hasn't finished. On load it is fought out without them. */
+  liveConfronto?: string;
 }
 
 export interface SaveSummary {
@@ -178,8 +180,17 @@ export async function saveCampaign(
     arsenal: payload.arsenal,
     heroes: payload.heroes,
   };
+  if (payload.liveConfronto) record.liveConfronto = payload.liveConfronto;
   await store.set(slot, JSON.stringify(record));
   return record;
+}
+
+/** Copy one slot onto another (manual save slots ⇄ the autosave). Returns false when the source is empty. */
+export async function copyCampaignSave(from: string, to: string, store: KVStore = defaultStore()): Promise<boolean> {
+  const save = await loadCampaign(from, store);
+  if (!save) return false;
+  await store.set(to, JSON.stringify({ ...save, slot: to }));
+  return true;
 }
 
 export async function loadCampaign(slot: string, store: KVStore = defaultStore()): Promise<CampaignSave | null> {

@@ -49,3 +49,14 @@ export function t(key: string, p: Record<string, string | number> = {}): string 
     .replace(/\[([^|\]]*)\|([^\]]*)\]/g, (_m, m, f) => (fem ? f : m))
     .replace(/\{(\w+)\}/g, (_m, k) => (p[k] !== undefined ? String(p[k]) : `{${k}}`));
 }
+
+/**
+ * "no Largo da Boca", "na Feira do Meio", "at the Largo da Boca": a place name with the right preposition, picked
+ * by its first word (`place.in.<Word>`, falling back to `place.in`).
+ */
+export function placeIn(name: string, l: Lang = lang): string {
+  const first = name.split(/[\s']/)[0];
+  const dict = DICTS[l];
+  const pre = dict[`place.in.${first}`] ?? dict['place.in'] ?? DICTS.pt['place.in'];
+  return `${pre} ${name}`;
+}

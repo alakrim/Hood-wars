@@ -14,13 +14,33 @@ import { getLang, setLang, t } from '../i18n';
 import { h, vibrate } from './dom';
 import { DeployScreen, type DeploySquad } from './deploy';
 import { BattleScreen } from './battle';
-import { showResult } from './result';
+import { showResult, type CampaignResultInfo } from './result';
 import {
+  AUTOSAVE_SLOT,
   CampaignScreen,
   createNewCampaignBundle,
   loadSavedCampaignBundle,
   type CampaignBundle,
 } from './campaign';
+import { copyCampaignSave, deleteCampaignSave, listCampaignSaves, type SaveSummary } from './storage';
+
+/** C2 · One campaign Confronto played live: the plans, what's at stake, and how the morro takes the result. */
+export interface CampaignFight {
+  brief: ConfrontoBrief;
+  playerSide: Side;
+  atk(grid: Grid): Plan;
+  def(grid: Grid): Plan;
+  moraleBonus?: Partial<Record<Side, number>>;
+  /** The fight is on (after deploy): from here a reload or ✕ can't erase it. */
+  onStart(): void;
+  /** Backed out of the deploy screen, before a shot was fired. */
+  onCancel(): void;
+  /** Apply the fight to the morro (deaths, Arsenal, sector, autosave) before the result card shows. */
+  finalize(result: BattleResult, battle: Battle, quit: boolean): CampaignResultInfo;
+}
+
+/** Manual save slots, besides the autosave that always holds the game in progress. */
+export const SAVE_SLOTS = ['slot-1', 'slot-2', 'slot-3'] as const;
 
 interface Settings {
   quality: Quality;
@@ -206,6 +226,10 @@ export class App {
       return btn;
     });
     const todPick = h('div', { class: 'tod-pick', role: 'group', 'aria-label': t('menu.tod') }, ...todBtns);
+    const campBtn = h('button', { class: 'big camp', onclick: () => { void this.startCampaign(false); } },
+      h('b', {}, t('menu.campaign')), h('span', {}, t('menu.campaign.sub')));
+    const campRow = h('div', { class: 'camp-row', style: 'display:none' });
+    void this.upgradeCampaignButton(campBtn, campRow);
     const el = h('div', { class: 'menu' },
       h('div', { class: 'brand' },
         h('div', { class: 'greet' }, t('menu.greeting')),
@@ -216,7 +240,8 @@ export class App {
         todPick,
         todDesc),
       h('div', { class: 'actions' },
-        h('button', { class: 'big camp', onclick: () => { void this.startCampaign(false); } }, h('b', {}, t('menu.campaign')), h('span', {}, t('menu.campaign.sub'))),
+        campBtn,
+        campRow,
         h('button', { class: 'big', onclick: () => this.attack() }, h('b', {}, t('menu.attack')), h('span', {}, t('menu.attack.sub'))),
         h('button', { class: 'big def', onclick: () => this.defend() }, h('b', {}, t('menu.defend')), h('span', {}, t('menu.defend.sub'))),
         h('button', { class: 'small', onclick: () => this.settingsModal() }, `⚙ ${t('menu.settings')}`)),
@@ -224,6 +249,96 @@ export class App {
       h('div', { class: 'rotate-hint' }, t('menu.rotate')),
     );
     this.ui.append(el);
+  }
+
+  /** When a morro is in progress the campaign button becomes CONTINUAR, with New Morro and the save slots beside it. */
+  private async upgradeCampaignButton(btn: HTMLElement, row: HTMLElement): Promise<void> {
+    let saves: SaveSummary[] = [];
+    try {
+      saves = await listCampaignSaves();
+    } catch {
+      return;
+    }
+    if (!btn.isConnected) return;
+    const auto = saves.find((s) => s.slot === AUTOSAVE_SLOT);
+    const anySlot = saves.some((s) => (SAVE_SLOTS as readonly string[]).includes(s.slot));
+    if (auto) {
+      btn.replaceChildren(h('b', {}, t('menu.continue')), h('span', {}, this.saveLine(auto)));
+      row.append(h('button', { class: 'small', onclick: () => this.confirm(t('menu.newMorro.ask'), () => { void this.startCampaign(true); }) }, `＋ ${t('menu.newMorro')}`));
+    }
+    if (auto || anySlot) row.append(h('button', { class: 'small', onclick: () => { void this.savesModal(); } }, `▤ ${t('menu.saves')}`));
+    row.style.display = row.childElementCount ? '' : 'none';
+  }
+
+  private saveLine(s: SaveSummary): string {
+    return t('menu.continue.sub', { day: s.day, tod: t(`tod.${s.tod}`), b: s.bondeSectors, f: s.firmaSectors });
+  }
+
+  /** A grounded yes/no on top of whatever is showing. */
+  private confirm(text: string, yes: () => void): void {
+    const modal = h('div', { class: 'modal', onclick: (e: Event) => { if (e.target === modal) modal.remove(); } },
+      h('div', { class: 'card' },
+        h('p', { style: 'margin:0 0 14px;line-height:1.4' }, text),
+        h('div', { class: 'row2' },
+          h('button', { class: 'btn ghost', onclick: () => modal.remove() }, t('menu.cancel')),
+          h('button', { class: 'btn', onclick: () => { modal.remove(); yes(); } }, t('menu.confirm')))));
+    this.ui.append(modal);
+  }
+
+  /** The game in progress plus 3 slots to keep it in, load it from or clear. */
+  private async savesModal(): Promise<void> {
+    const modal = h('div', { class: 'modal', onclick: (e: Event) => { if (e.target === modal) modal.remove(); } });
+    const render = async () => {
+      let saves: SaveSummary[] = [];
+      try {
+        saves = await listCampaignSaves();
+      } catch {
+        /* storage unavailable: show empty slots */
+      }
+      const by = new Map(saves.map((s) => [s.slot, s]));
+      const auto = by.get(AUTOSAVE_SLOT);
+      const slotRow = (slot: string, n: number) => {
+        const s = by.get(slot);
+        const name = t('menu.slot', { n });
+        return h('div', { class: 'save-row' },
+          h('div', { class: 'save-info' }, h('b', {}, name), h('span', {}, s ? this.saveLine(s) : t('menu.slot.empty'))),
+          h('div', { class: 'save-acts' },
+            h('button', {
+              disabled: !auto,
+              onclick: () => {
+                const go = async () => { await copyCampaignSave(AUTOSAVE_SLOT, slot); await render(); };
+                if (s) this.confirm(t('menu.slot.saveAsk', { slot: name }), () => { void go(); });
+                else void go();
+              },
+            }, t('menu.slot.save')),
+            h('button', {
+              disabled: !s,
+              onclick: () => this.confirm(t('menu.slot.loadAsk', { slot: name }), () => {
+                void (async () => {
+                  if (await copyCampaignSave(slot, AUTOSAVE_SLOT)) {
+                    modal.remove();
+                    await this.startCampaign(false);
+                  }
+                })();
+              }),
+            }, t('menu.slot.load')),
+            h('button', {
+              class: 'danger',
+              disabled: !s,
+              onclick: () => this.confirm(t('menu.slot.deleteAsk', { slot: name }), () => { void deleteCampaignSave(slot).then(render); }),
+            }, t('menu.slot.delete'))));
+      };
+      modal.replaceChildren(
+        h('div', { class: 'card wide-card' },
+          h('div', { class: 'modal-head' },
+            h('h2', {}, t('menu.saves.title')),
+            h('button', { class: 'iconbtn', onclick: () => { modal.remove(); this.menu(); }, 'aria-label': t('set.close') }, '✕')),
+          h('div', { class: 'save-row current' },
+            h('div', { class: 'save-info' }, h('b', {}, t('menu.saves.current')), h('span', {}, auto ? this.saveLine(auto) : t('menu.slot.empty')))),
+          ...SAVE_SLOTS.map((slot, i) => slotRow(slot, i + 1))));
+    };
+    await render();
+    this.ui.append(modal);
   }
 
   /** Behind the menu: a defense standing guard on the morro. */
@@ -293,17 +408,25 @@ export class App {
     this.current = new CampaignScreen(this, bundle);
   }
 
-  playCampaignBattle(
-    brief: ConfrontoBrief,
-    playerSide: Side,
-    buildAtkPlan: (grid: Grid) => Plan,
-    buildDefPlan: (grid: Grid) => Plan,
-    onComplete: (result: BattleResult, battle: Battle) => void,
-  ): void {
+  /**
+   * C2 · A campaign Confronto played live. The morro takes the result in (`finalize`) before the card shows, so
+   * Menu, ✕ or a reload can't undo a defeat: ✕ mid-fight hands the radio back and the fight plays out to the end.
+   */
+  playCampaignBattle(f: CampaignFight): void {
+    const { brief, playerSide } = f;
     this.clear();
     this.rebuildStage(brief.mapDef, brief.tod);
-    const atkPlan = buildAtkPlan(this.grid);
-    const defPlan = buildDefPlan(this.grid);
+    const atkPlan = f.atk(this.grid);
+    const defPlan = f.def(this.grid);
+    let done = false;
+    const finish = (r: BattleResult, b: Battle, quit: boolean) => {
+      if (done) return;
+      done = true;
+      this.current = null;
+      const info = f.finalize(r, b, quit);
+      const enemyTpl = playerSide === 'atk' ? brief.defTemplate : 'becos';
+      showResult(this, r, b, playerSide, enemyTpl, () => info.onBack(), info);
+    };
     const launchFight = (atk: Plan, def: Plan, refacing = 0) => {
       const battle = new Battle({
         grid: this.grid,
@@ -313,7 +436,9 @@ export class App {
         seed: brief.seed,
         tod: brief.tod,
         live: { [playerSide]: true },
+        moraleBonus: f.moraleBonus,
       });
+      f.onStart();
       this.ui.innerHTML = '';
       this.current = new BattleScreen(this, {
         battle,
@@ -321,9 +446,11 @@ export class App {
         live: true,
         replay: false,
         refacing,
-        onEnd: (r, b) => {
-          this.current = null;
-          showResult(this, r, b, playerSide, brief.defTemplate, () => onComplete(r, b));
+        onEnd: (r, b) => finish(r, b, false),
+        onQuit: (b) => {
+          // Off the radio: the bonde carries on with the plan, without you.
+          b.live[playerSide] = false;
+          finish(b.result ?? b.runToEnd(), b, true);
         },
       });
     };
@@ -344,13 +471,38 @@ export class App {
         side: 'atk',
         squads,
         enemy: defPlan,
+        schedule: atkPlan.schedule,
         timer: 90,
         onDone: (plan) => launchFight(plan, defPlan, 0),
+        onCancel: () => { this.current = null; f.onCancel(); },
       });
     } else {
       this.camera('def');
       launchFight(atkPlan, defPlan, 15);
     }
+  }
+
+  /** C2 · The campaign's Plano de Defesa editor: the deploy screen on one sector's diorama, nobody attacking. */
+  editCampaignDefense(o: {
+    mapDef: MapDef;
+    tod: TimeOfDay;
+    plan(grid: Grid): Plan;
+    onSave(plan: Plan): void;
+    onCancel(): void;
+  }): void {
+    this.clear();
+    this.rebuildStage(o.mapDef, o.tod);
+    this.camera('def');
+    const base = o.plan(this.grid);
+    const squads: DeploySquad[] = base.squads.map((s) => ({
+      id: s.id, kit: s.kit, heroes: s.heroes ?? [], anchor: s.reserve ? -1 : s.anchor, facing: s.facing, posture: s.posture,
+      trigger: s.trigger ? { ...s.trigger } : undefined, reserve: !!s.reserve, barricadeCell: s.barricadeCell,
+    }));
+    this.current = new DeployScreen(this, {
+      side: 'def', squads, enemy: { side: 'atk', squads: [] }, schedule: base.schedule,
+      onDone: (plan) => { this.current = null; o.onSave(plan); },
+      onCancel: () => { this.current = null; o.onCancel(); },
+    });
   }
 
   // ------------------------------------------------------------------ attack: you plan, you fight live
