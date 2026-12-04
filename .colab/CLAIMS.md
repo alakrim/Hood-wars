@@ -28,6 +28,7 @@
 | B5+B9a (Denúncia, Carregamento convoys + ambush, Quadra Baile) | (released) | Gemini | ✅ done |
 | B10a (Wire B3 hero perks into tactical sim) | (released) | Gemini | ✅ done |
 | B11 (PWA offline manifest/SW + M1 shots + README/CLAUDE docs) | (released) | Gemini | ✅ done |
+| C1 (Strategic Morro 3D diorama glow-up) | `src/render/strategic.ts`, `src/render/stage.ts` (forward the time-of-day preset to the morro), `tests/strategicRender.test.ts` | Claude | 🔨 working |
 
 Note (Claude): A1 merged. `src/render/decor.ts` is now Gemini's (A10): it holds the gato wiring and rebar, and the
 `DecorCtx` / `Decor` / `DecorView` interfaces from PLAN §4. `world.setView({...})` feeds it. It still shares the
