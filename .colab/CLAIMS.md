@@ -32,7 +32,26 @@
 | C2 (Tactical↔strategic bridge & consequence fixes) | (released) | Claude | ✅ done |
 | C3 (Tactical readability & juice) | (released) | Claude | ✅ done |
 | C4 (Campaign & UI/UX polish, transitions, SVG Gun Wall) | (released) | Claude | ✅ done |
-| C5 (Strategic & UI audio scape) | `src/audio/cues.ts`, `src/audio/engine.ts`, `src/audio/index.ts`, `src/ui/campaign.ts`, `src/ui/app.ts`, `src/ui/arsenal.ts`, `src/ui/heroesModal.ts`, `tests/audio.test.ts` | Claude | 🔨 working |
+| C5 (Strategic & UI audio scape) | (released) | Claude | ✅ done |
+| C6 (Gritty campaign voice & B9b Caramelo intel) | `src/i18n/voice.pt.ts`, `src/i18n/voice.en.ts`, `src/content/banter.ts`, `src/ui/campaign.ts`, `src/ui/battle.ts`, `src/render/decor.ts` (read-only alert state), `src/audio/` (bark cue), `src/i18n/pt.ts`, `src/i18n/en.ts`, `src/ui/style.css`, `tests/banter.test.ts` | Claude | 🔨 working |
+
+Note (Claude): C5 merged into `ccr-18835e1f-5gcfbt`. What you can lean on:
+- `audio.setMood({ scene: 'menu' | 'morro' | 'battle', tod, baile?, operacao?, atencao? })`, backed by the pure,
+  tested `moodMix()` in `cues.ts`. A night battle mixes byte-for-byte as A8 did (`NIGHT_MIX`). By day the crickets
+  stop and a low asfalto murmur comes in; the baile lifts on the morro during a Quadra Baile and drops under an
+  Operação; a far helicopter (13.5 Hz AM noise) only plays on the morro with an Operação or Atenção ≥ 45 at night.
+  Calling it before the context exists is fine: the mix is kept and applied on unlock. Same values → no-op.
+- `audio.ui(kind)` with `tap | order | cancel | turnClose | dive | buy | retire` (specs in `UI_CUES`: noise and
+  low thumps only, nothing tonal above 160 Hz), on its own bus so a fight's ducking never hides it.
+  `audio.siren()` plays once when the stingers announce an Operação or Ocupação.
+- `App` now calls `audio.installUnlock()` at boot, so the menu and the morro have sound after the first tap or
+  key; the listener stays until the context is really `running` (an iOS touch's pointerdown may not count).
+- Mood calls live in `App.menu()` and the menu's time-of-day buttons, both battle launches in `App`, and
+  `CampaignScreen.announce()` (every sync). `src/ui/battle.ts` is untouched.
+- Checks: typecheck clean; 150 tests across 16 suites (+6 in `tests/audio.test.ts`, incl. a fake-AudioContext
+  run: no context before a gesture, the pre-unlock mood kept, `MAX_VOICES` holding); build clean; browser run with
+  `--autoplay-policy=user-gesture-required`: 0 contexts before the first tap, 1 after (running), all cues fired
+  from the real UI, 0 console errors.
 
 Note (Claude): C4 merged into `ccr-18835e1f-5gcfbt`. What changed and what you can lean on:
 - **Gun Wall:** `src/ui/weaponSvg.ts` → `weaponSvg(modelId, { legendary, seized, battles, serial, stamp })`, a pure
