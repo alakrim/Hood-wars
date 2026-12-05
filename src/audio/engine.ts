@@ -1,4 +1,4 @@
-import { BAILE, SILENCE, type Cue, type Gun } from './cues';
+import { BAILE, HELI, moodMix, NIGHT_MIX, SILENCE, SIREN, UI_CUES, type Cue, type Gun, type MoodMix, type MoodView, type UiKind } from './cues';
 
 /**
  * The morro's sound, synthesized with Web Audio: no files. Gunfire, rojões and the radio go through a combat bus
@@ -40,6 +40,14 @@ export class AudioEngine {
   private nextStep = 0;
   private step = 0;
   private backTimer = 0;
+  // C5 · ambience layers (all inside `amb`) and the UI bus (straight to the master: never ducked by a fight)
+  private uiBus!: GainNode;
+  private rumbleGain!: GainNode;
+  private rumbleLp!: BiquadFilterNode;
+  private murmurGain!: GainNode;
+  private baileBus!: GainNode;
+  private heliGain!: GainNode;
+  private mix: MoodMix = { ...NIGHT_MIX };
   prefs: AudioPrefs = loadPrefs();
 
   /** The context, once unlocked (null before the first tap). */
@@ -67,6 +75,8 @@ export class AudioEngine {
     this.combat.connect(this.master);
     this.amb = ctx.createGain();
     this.amb.connect(this.master);
+    this.uiBus = ctx.createGain();
+    this.uiBus.connect(this.master);
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this.hillsideIR();
     this.reverb.connect(this.combat);
@@ -80,6 +90,8 @@ export class AudioEngine {
   installUnlock(): void {
     const go = () => {
       this.unlock();
+      // A touch's pointerdown may not count as a gesture (iOS): keep listening until the context really runs.
+      if (this.ctx?.state !== 'running') return;
       for (const t of ['pointerdown', 'keydown', 'touchend'] as const) document.removeEventListener(t, go, true);
     };
     for (const t of ['pointerdown', 'keydown', 'touchend'] as const) document.addEventListener(t, go, true);
@@ -135,6 +147,125 @@ export class AudioEngine {
     this.backTimer = window.setTimeout(() => {
       if (this.ctx) this.amb.gain.setTargetAtTime(1, this.ctx.currentTime, 1.2);
     }, SILENCE.ambienceBack * 1000);
+  }
+
+  /**
+   * C5 · What the screen is showing: the ambience glides there (seconds, never a click). Safe before the context
+   * exists: the mix is kept and applied when it's unlocked.
+   */
+  setMood(m: MoodView): void {
+    const next = moodMix(m);
+    const same = (Object.keys(next) as (keyof MoodMix)[]).every((k) => next[k] === this.mix[k]);
+    this.mix = next;
+    const ctx = this.ctx;
+    if (same) return;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const glide = (p: AudioParam, v: number) => {
+      p.cancelScheduledValues(t);
+      p.setTargetAtTime(v, t, 1.2);
+    };
+    glide(this.rumbleGain.gain, this.mix.rumble);
+    glide(this.rumbleLp.frequency, this.mix.rumbleLp);
+    glide(this.murmurGain.gain, this.mix.murmur);
+    glide(this.baileBus.gain, this.mix.baile);
+    glide(this.heliGain.gain, this.mix.heli);
+  }
+
+  /** The current ambience mix (read by tests and the perf overlay). */
+  get mood(): Readonly<MoodMix> {
+    return this.mix;
+  }
+
+  /** C5 · A short piece of UI foley (see `UI_CUES`). Silent before the first tap, when suspended, or over budget. */
+  ui(kind: UiKind): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running' || this.voices >= MAX_VOICES) return;
+    const c = UI_CUES[kind];
+    const t = ctx.currentTime + 0.005;
+    const out = ctx.createGain();
+    out.gain.value = c.gain;
+    out.connect(this.uiBus);
+    if (c.noise) {
+      const n = c.noise;
+      const src = this.noiseSource(t, n.attack + n.decay + 0.02);
+      const f = ctx.createBiquadFilter();
+      f.type = n.type;
+      f.Q.value = n.q;
+      f.frequency.setValueAtTime(n.from, t);
+      f.frequency.exponentialRampToValueAtTime(n.to, t + n.attack + n.decay);
+      const e = ctx.createGain();
+      e.gain.setValueAtTime(0.0001, t);
+      e.gain.linearRampToValueAtTime(n.level, t + n.attack);
+      e.gain.exponentialRampToValueAtTime(0.0001, t + n.attack + n.decay);
+      src.connect(f).connect(e).connect(out);
+    }
+    if (c.thump) {
+      const th = c.thump;
+      const o = ctx.createOscillator();
+      o.frequency.setValueAtTime(th.from, t);
+      o.frequency.exponentialRampToValueAtTime(th.to, t + th.decay);
+      const e = ctx.createGain();
+      e.gain.setValueAtTime(0.0001, t);
+      e.gain.linearRampToValueAtTime(th.level, t + 0.004);
+      e.gain.exponentialRampToValueAtTime(0.0001, t + th.decay);
+      o.connect(e).connect(out);
+      o.start(t);
+      o.stop(t + th.decay + 0.02);
+    }
+    if (c.clicks) {
+      const ck = c.clicks;
+      for (const at of ck.at) {
+        const src = this.noiseSource(t + at, ck.decay + 0.01);
+        const f = ctx.createBiquadFilter();
+        f.type = 'highpass';
+        f.frequency.value = ck.hp;
+        const e = ctx.createGain();
+        e.gain.setValueAtTime(ck.level, t + at);
+        e.gain.exponentialRampToValueAtTime(0.0001, t + at + ck.decay);
+        src.connect(f).connect(e).connect(out);
+      }
+    }
+    this.voices++;
+    window.setTimeout(() => {
+      this.voices--;
+      out.disconnect();
+    }, (c.dur + 0.15) * 1000);
+  }
+
+  /** C5 · An Operação landed: one faint siren, far down the hill, under the ambience. */
+  siren(): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running' || this.voices >= MAX_VOICES) return;
+    const t = ctx.currentTime + 0.05;
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = (SIREN.lo + SIREN.hi) / 2;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = SIREN.rate;
+    const depth = ctx.createGain();
+    depth.gain.value = (SIREN.hi - SIREN.lo) / 2;
+    lfo.connect(depth).connect(o.frequency);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = SIREN.lowpass;
+    const e = ctx.createGain();
+    e.gain.setValueAtTime(0.0001, t);
+    e.gain.linearRampToValueAtTime(SIREN.peak, t + SIREN.dur * 0.35);
+    e.gain.linearRampToValueAtTime(0.0001, t + SIREN.dur);
+    const p = ctx.createStereoPanner();
+    p.pan.value = 0.55;
+    o.connect(f).connect(e).connect(p).connect(this.amb);
+    o.start(t);
+    lfo.start(t);
+    o.stop(t + SIREN.dur + 0.05);
+    lfo.stop(t + SIREN.dur + 0.05);
+    this.voices++;
+    window.setTimeout(() => {
+      this.voices--;
+      p.disconnect();
+      e.disconnect();
+    }, (SIREN.dur + 0.3) * 1000);
   }
 
   play(c: Cue): void {
@@ -260,13 +391,56 @@ export class AudioEngine {
     const rumble = ctx.createBufferSource();
     rumble.buffer = this.noise;
     rumble.loop = true;
-    const rf = ctx.createBiquadFilter();
-    rf.type = 'lowpass';
-    rf.frequency.value = 160;
-    const rg = ctx.createGain();
-    rg.gain.value = 0.05;
-    rumble.connect(rf).connect(rg).connect(this.amb);
+    this.rumbleLp = ctx.createBiquadFilter();
+    this.rumbleLp.type = 'lowpass';
+    this.rumbleLp.frequency.value = this.mix.rumbleLp;
+    this.rumbleGain = ctx.createGain();
+    this.rumbleGain.gain.value = this.mix.rumble;
+    rumble.connect(this.rumbleLp).connect(this.rumbleGain).connect(this.amb);
     rumble.start();
+    // C5 · the asfalto's murmur by day: a wide band of noise in the voice range, very low
+    const murmur = ctx.createBufferSource();
+    murmur.buffer = this.noise;
+    murmur.loop = true;
+    murmur.playbackRate.value = 0.83; // so it doesn't phase with the rumble's loop
+    const mf = ctx.createBiquadFilter();
+    mf.type = 'bandpass';
+    mf.frequency.value = 550;
+    mf.Q.value = 0.6;
+    this.murmurGain = ctx.createGain();
+    this.murmurGain.gain.value = this.mix.murmur;
+    murmur.connect(mf).connect(this.murmurGain).connect(this.amb);
+    murmur.start();
+    // C5 · a helicopter far off: rotor chop is band-passed noise, amplitude-modulated at ~13 Hz
+    const heli = ctx.createBufferSource();
+    heli.buffer = this.noise;
+    heli.loop = true;
+    heli.playbackRate.value = 0.61;
+    const hb = ctx.createBiquadFilter();
+    hb.type = 'bandpass';
+    hb.frequency.value = HELI.band;
+    hb.Q.value = HELI.q;
+    const chop = ctx.createGain();
+    chop.gain.value = 0.5;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = HELI.chopHz;
+    const lfoDepth = ctx.createGain();
+    lfoDepth.gain.value = 0.5;
+    lfo.connect(lfoDepth).connect(chop.gain);
+    const hl = ctx.createBiquadFilter();
+    hl.type = 'lowpass';
+    hl.frequency.value = HELI.lowpass;
+    this.heliGain = ctx.createGain();
+    this.heliGain.gain.value = this.mix.heli;
+    const hp = ctx.createStereoPanner();
+    hp.pan.value = HELI.pan;
+    heli.connect(hb).connect(chop).connect(hl).connect(this.heliGain).connect(hp).connect(this.amb);
+    heli.start();
+    lfo.start();
+    // the baile has its own bus so the mood can lift or duck it
+    this.baileBus = ctx.createGain();
+    this.baileBus.gain.value = this.mix.baile;
+    this.baileBus.connect(this.amb);
     // the baile, heard through the hill: a lookahead scheduler
     this.nextStep = ctx.currentTime + 0.1;
     this.sched = window.setInterval(() => this.schedule(), 60);
@@ -280,7 +454,7 @@ export class AudioEngine {
       if (BAILE.kick[i]) this.baileHit(this.nextStep, 58, 0.2, 0.9);
       if (BAILE.tom[i]) this.baileHit(this.nextStep, 150, 0.11, 0.45);
       // crickets chirp in bursts, off the beat
-      if (i % 4 === 2 && Math.random() < 0.35) this.cricket(this.nextStep);
+      if (i % 4 === 2 && Math.random() < this.mix.crickets) this.cricket(this.nextStep);
       this.nextStep += stepDur;
       this.step++;
     }
@@ -299,7 +473,7 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(0.0005, t + decay);
     const p = ctx.createStereoPanner();
     p.pan.value = -0.45;
-    o.connect(f).connect(g).connect(p).connect(this.amb);
+    o.connect(f).connect(g).connect(p).connect(this.baileBus);
     o.start(t);
     o.stop(t + decay + 0.02);
   }

@@ -60,6 +60,7 @@ import {
   type OperacaoPosture,
   type StrategicOrder,
 } from '../sim/strategic/index';
+import { audio } from '../audio';
 import { LINK_HEX, StrategicView } from '../render/strategic';
 import { presetFor } from '../render/timeOfDay';
 import { t } from '../i18n';
@@ -304,6 +305,7 @@ export class CampaignScreen {
           if (this.diving) return;
           this.selectedId = def.id;
           this.panelOpen = true;
+          audio.ui('tap');
           this.syncAll();
         },
       });
@@ -321,6 +323,7 @@ export class CampaignScreen {
     if (hit) {
       this.selectedId = hit;
       this.panelOpen = true;
+      audio.ui('tap');
       this.syncAll();
     }
   }
@@ -426,6 +429,17 @@ export class CampaignScreen {
   private announce(): void {
     const due = stingersFor(this.bundle.sting, this.morro);
     this.bundle.sting = stingSnapshot(this.morro);
+    // C5 · the morro's sound follows the board: day or night, a baile on, an Operação up.
+    const m = this.morro;
+    const lastOp = m.chronicle.reduce((acc, e) => (e.kind === 'operacao' || e.kind === 'ocupacao' ? Math.max(acc, e.turn) : acc), -1);
+    audio.setMood({
+      scene: 'morro',
+      tod: m.tod,
+      baile: Object.values(m.sectors).some((st) => (st.baileUntilTurn ?? 0) >= m.turn),
+      operacao: lastOp >= m.turn - 1 && lastOp >= 0,
+      atencao: m.atencao,
+    });
+    if (due.some((s) => s.kind === 'operacao' || s.kind === 'ocupacao')) audio.siren();
     if (due.length === 0 || this.diving) return;
     this.stingers.push(due.map((s) => this.stingView(s)));
   }
@@ -581,6 +595,7 @@ export class CampaignScreen {
     const check = validateOrder(this.morro, o, this.draftOrders);
     if (!check.ok) return;
     this.draftOrders.push(o);
+    audio.ui('order');
     this.syncAll();
   }
 
@@ -874,6 +889,7 @@ export class CampaignScreen {
           class: `ord-chip ${o.type === 'baque' || o.type === 'ambush' || o.type === 'denuncia' ? 'baque' : ''}`,
           onclick: () => {
             this.draftOrders.splice(idx, 1);
+            audio.ui('cancel');
             this.syncAll();
           },
         }, `${label} ✕`),
@@ -894,6 +910,7 @@ export class CampaignScreen {
 
   private endTurn(): void {
     if (this.morro.phase !== 'orders') return;
+    audio.ui('turnClose');
     if (this.hint) {
       markHint(HINT_CAMP);
       this.hint.remove();
@@ -986,6 +1003,7 @@ export class CampaignScreen {
     // Play smooth 3D dive into the sector, then swap Stage seamlessly into the tactical battle!
     this.diving = true;
     this.bannerHost.innerHTML = '';
+    audio.ui('dive');
     this.view.diveTo(conf.sectorId, this.app.stage.camera, this.app.stage.controls.target, () => {
       this.diving = false;
       this.enterLiveBattle(brief, setup);

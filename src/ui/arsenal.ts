@@ -11,6 +11,7 @@ import { MORRO_LADEIRA_TORTA, sectorDefById, type FactionId, type MorroState } f
 import { getLang, t } from '../i18n';
 import { h } from './dom';
 import { weaponSvg } from './weaponSvg';
+import { audio } from '../audio';
 
 /**
  * B7 · Arsenal com História gun-wall modal (design bible §5.6).
@@ -142,6 +143,7 @@ export function showArsenalModal(
                   how: 'mercado',
                   serialPrefix: m.serialPrefix,
                 });
+                audio.ui('buy');
                 onMutate();
                 tab = 'own';
                 render();

@@ -113,6 +113,8 @@ export class App {
     this.stage.world.setView({ tod: this.tod });
     this.listenTaps(stageEl);
     window.addEventListener('keydown', (e) => this.onKey(e));
+    // C5 · the menu and the morro have sound too: the context is created on the first tap or key, never before.
+    audio.installUnlock();
     if (new URLSearchParams(location.search).get('mode') === 'campaign') {
       void this.startCampaign(false);
     } else {
@@ -231,6 +233,7 @@ export class App {
       this.stage.applyPreset(presetFor(this.tod));
     }
     this.camera('menu');
+    audio.setMood({ scene: 'menu', tod: this.tod });
     this.stage.world.setBarricades([]);
     this.stage.world.setView({ phase: 'deploy', tod: this.tod, battle: null, owner: 'def', muralVulgos: [], convoyAmbush: false });
     this.previewMenuBattle();
@@ -246,6 +249,7 @@ export class App {
         'data-tod': tod,
         onclick: () => {
           this.setTod(tod);
+          audio.setMood({ scene: 'menu', tod });
           for (const b of todBtns) b.classList.toggle('on', b.dataset.tod === tod);
           todDesc.textContent = t(`tod.${tod}.d`);
         },
@@ -468,6 +472,7 @@ export class App {
       });
       f.onStart();
       this.ui.innerHTML = '';
+      audio.setMood({ scene: 'battle', tod: brief.tod });
       this.current = new BattleScreen(this, {
         battle,
         side: playerSide,
@@ -599,6 +604,7 @@ export class App {
   private fight(atk: Plan, def: Plan, side: Side, live: boolean, enemyTpl: string, again: () => void, refacing = 0): void {
     const battle = new Battle({ grid: this.grid, kits: KITS, atk, def, seed: rand(), tod: this.tod, live: { [side]: live } });
     this.ui.innerHTML = '';
+    audio.setMood({ scene: 'battle', tod: this.tod });
     this.current = new BattleScreen(this, {
       battle, side, live, replay: !live, refacing,
       onEnd: (r, b) => {
