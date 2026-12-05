@@ -10,7 +10,7 @@ import type { KitId, TimeOfDay } from '../sim/types';
 export type Gun = 'pistol' | 'rifle' | 'shotgun';
 
 export interface Cue {
-  kind: 'gun' | 'rojao' | 'squelch';
+  kind: 'gun' | 'rojao' | 'squelch' | 'bark';
   gun?: Gun;
   /** 0..1 before the master volume. */
   gain: number;
@@ -69,6 +69,17 @@ export function rojaoCue(dist: number, pan: number): Cue {
 /** The radio keying up before a line. */
 export function squelchCue(): Cue {
   return { kind: 'squelch', gain: 0.22, pan: 0, lowpass: 3500, wet: 0 };
+}
+
+/**
+ * C6 · Caramelo, somewhere down the beco: two short, muffled barks. Always heard through walls (it's the dog that
+ * saw something you didn't), so it's dark and wet, and quieter than any gun.
+ */
+export const BARK = { at: [0, 0.21] as const, from: 520, to: 300, dur: 0.12, band: 900, peak: 0.24 } as const;
+
+export function barkCue(dist: number, pan: number): Cue {
+  const t = travel(BARK.peak, dist, pan, false);
+  return { kind: 'bark', ...t, lowpass: Math.min(t.lowpass, 1000), wet: Math.max(t.wet, 0.5) };
 }
 
 /** The silence after: how fast the fight drops out, and when the morro's own sounds come back (seconds). */
@@ -140,7 +151,7 @@ export const SIREN = { lo: 640, hi: 860, rate: 0.22, dur: 5, peak: 0.012, lowpas
 /** Rotor chop: amplitude-modulated band-passed noise. */
 export const HELI = { chopHz: 13.5, band: 110, q: 0.8, lowpass: 600, pan: 0.3 } as const;
 
-export type UiKind = 'tap' | 'order' | 'cancel' | 'turnClose' | 'dive' | 'buy' | 'retire';
+export type UiKind = 'tap' | 'order' | 'cancel' | 'turnClose' | 'dive' | 'buy' | 'retire' | 'radio';
 
 /**
  * Tactile UI foley, as numbers. Filtered noise and low thumps only: no arcade beeps (no tone above 160 Hz).
@@ -170,5 +181,7 @@ export const UI_CUES: Record<UiKind, UiCue> = {
   // The bolt racked on a gun that's yours now.
   buy: { gain: 0.24, dur: 0.24, clicks: { at: [0, 0.09, 0.16], hp: 2600, decay: 0.02, level: 0.7 }, thump: { from: 140, to: 90, decay: 0.05, level: 0.35 } },
   // Someone walks away from the life: one low tone, fading into the morro.
+  // C6 · The morro radio keying in: a thin squelch and a click, under everything.
+  radio: { gain: 0.07, dur: 0.14, noise: { type: 'bandpass', from: 2300, to: 1700, q: 2.4, attack: 0.003, decay: 0.09, level: 0.5 }, clicks: { at: [0], hp: 2400, decay: 0.012, level: 0.35 } },
   retire: { gain: 0.12, dur: 1.7, thump: { from: 98, to: 92, decay: 1.6, level: 0.5 }, noise: { type: 'lowpass', from: 400, to: 300, q: 0.7, attack: 0.3, decay: 1.2, level: 0.15 } },
 };

@@ -7,8 +7,8 @@ import { soldierPos } from '../render/units';
 import { t } from '../i18n';
 import { h, vibrate } from './dom';
 import { Labels, squadNames, type Rect } from './labels';
-import { Banter, type Line, type Voice } from '../content/banter';
-import { audio, rojaoCue, shotCue, squelchCue } from '../audio';
+import { Banter, CarameloWatch, type Line, type Lurker, type Voice } from '../content/banter';
+import { audio, barkCue, rojaoCue, shotCue, squelchCue } from '../audio';
 import type { App } from './app';
 
 export interface BattleScreenOptions {
@@ -61,6 +61,9 @@ export class BattleScreen {
   /** After one of yours dies: no banter until then, and the first line after is grief, not a joke. */
   private griefUntil = -1;
   private griefPending = false;
+  /** C6 · B9b: Caramelo running from somebody you can't see (cosmetic, its own RNG; reads the battle, never writes). */
+  private caramelo = new CarameloWatch(Math.floor(Math.random() * 1e9));
+  private lurkers: Lurker[] = [];
   private unhook: () => void;
   private v = new THREE.Vector3();
   private w = new THREE.Vector3();
@@ -280,6 +283,7 @@ export class BattleScreen {
         for (const e of b.drainEvents()) this.onEvent(e);
       }
       if (!b.result && time - this.lastSaid > this.lullGap) this.lull();
+      if (!b.result) this.watchCaramelo();
     } else if (this.endAt < 0) {
       for (const e of b.drainEvents()) this.onEvent(e);
       this.endAt = time;
@@ -583,9 +587,8 @@ export class BattleScreen {
     audio.play(rojaoCue(dist, pan));
   }
 
-  /** A quiet stretch: someone on your side talks. Not while the bonde is taking in a death. */
-  private lull(): void {
-    if (this.now < this.griefUntil) return;
+  /** Your squads still on their feet, as the banter sees them. */
+  private voices(): Voice[] {
     const voices: Voice[] = [];
     for (const q of this.b.squads) {
       if (q.side !== this.side || q.reserve || q.routing) continue;
@@ -593,6 +596,40 @@ export class BattleScreen {
       const hero = q.plan.heroes?.[0];
       voices.push({ squad: q.idx, name: this.names[q.idx], heroId: hero?.id ?? null, g: hero?.gender ?? 'm', kit: q.kit.id });
     }
+    return voices;
+  }
+
+  /**
+   * C6 · B9b: when Caramelo bolts and someone your side can't see is close to him, a `?` and a paw over the dog, two
+   * muffled barks, and a line on the radio. Only ever points at the dog, never at the lurker: it's a hunch, not a spot.
+   * Not in a replay, and not in the silence after a death.
+   */
+  private watchCaramelo(): void {
+    if (this.o.replay) return;
+    const dog = this.app.stage.world.decor.state.caramelo;
+    const b = this.b;
+    const w = b.g.w;
+    const own = this.side;
+    this.lurkers.length = 0;
+    for (const s of b.soldiers) {
+      if (s.side === own || s.status !== 'active' || s.node < 0) continue;
+      const cell = b.g.nodes[s.node].cell;
+      this.lurkers.push({ cx: cell % w, cy: Math.floor(cell / w), seen: b.spotted[own][s.id] === 1 });
+    }
+    const view = dog.cell >= 0 ? { mode: dog.mode, cx: dog.cell % w, cy: Math.floor(dog.cell / w) } : null;
+    const hit = this.caramelo.update(this.now, view, this.lurkers, this.now < this.griefUntil, this.voices());
+    if (!hit) return;
+    const at = this.v.set(dog.x, dog.y + 0.7, dog.z);
+    this.labels.sound(at, this.now, 'paw');
+    const { dist, pan } = this.ear(at);
+    audio.play(barkCue(dist, pan));
+    this.chat(hit.line, 'chat');
+  }
+
+  /** A quiet stretch: someone on your side talks. Not while the bonde is taking in a death. */
+  private lull(): void {
+    if (this.now < this.griefUntil) return;
+    const voices = this.voices();
     if (this.griefPending) {
       this.griefPending = false;
       this.chat(this.banter.grief(voices), 'chat');
