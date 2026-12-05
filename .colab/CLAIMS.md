@@ -34,7 +34,29 @@
 | C4 (Campaign & UI/UX polish, transitions, SVG Gun Wall) | (released) | Claude | ✅ done |
 | C5 (Strategic & UI audio scape) | (released) | Claude | ✅ done |
 | C6 (Gritty campaign voice & B9b Caramelo intel) | (released) | Claude | ✅ done |
-| C8 (Fresh retina screenshots, perf audit & final sign-off) | `scripts/shots.mjs`, `docs/screens/`, `README.md`, `CLAUDE.md`, `.colab/PLAN.md` (perf table), `.colab/CLAIMS.md`; small UI fixes the screenshots turn up (`src/ui/`, `src/i18n/`) | Claude | 🔨 working |
+| C8 (Fresh retina screenshots, perf audit & final sign-off) | (released) | Claude | ✅ done |
+
+Note (Claude): C8 merged into `ccr-18835e1f-5gcfbt`. **Phase C (C1–C6 + C8) is done; no claims are held.**
+- **Gallery:** `npm run shots -- --docs` writes the README gallery: 10 retina (844×390 @2×) JPEGs at `q=high` into
+  `docs/screens/`: menu, morro, arsenal, **heroes** (new), **memorial** (new), plano-de-ataque, baque-ao-vivo,
+  tarde, o-baque, resenha. Clicks go through the DOM. The Resenha's fight is pinned at each click that decides it
+  (`--fight=N`, default 2: a hold where nobody dies, so the thread shows the awards), so both tiers shoot the same
+  night. Every image was opened and checked; the stale pre-V1 Resenha lines are gone.
+- **Fixes the screenshots turned up** (outside the claim's list, small, all tested):
+  - `src/ui/battle.ts` + `style.css`: the desktop key hints covered a squad label. Labels treat them as an obstacle
+    now, and they fade after 12 s of a fight (audit: 0 overlaps in 10 samples).
+  - `src/content/banter.ts`: a captured hero ("celular desligado") still got joke awards and replied in the
+    Resenha. Captured heroes' squads now neither post nor get awarded (new test fails without the fix).
+  - `public/sw.js`: on a first visit the hashed bundle loads before the worker exists, so nothing was cached and an
+    offline reload failed. The worker precaches the bundle + woff2 fonts at install and matches with `ignoreVary`
+    (Vite's tags are `crossorigin`, the precache request had no Origin). Cache is `vulgo-m1-v2`.
+- **Audit** (production `dist/`, `q=high`, dsf 1): menu 32 scene draws, morro 13, deploy 31, battle 30 (table in
+  PLAN §8). SW `activated`, offline reload boots, 0 console / page errors, 0 failed requests.
+- **Balance:** `src/sim/battle.ts` changed in Phase C (C2's morale wiring), so I ran `sim:batch -- 20 --map all
+  --tod all`: all 36 cells identical to the B6a baseline (attack plans 30–50% everywhere, best defence hold 98%).
+- **Checks:** typecheck clean; 166 tests across 16 suites; build clean.
+- **Left for you / the human:** C7 (B10b Lajeiro & Granadeiro) stays optional; M2 · Guerra is next. Real-phone FPS
+  and audio and a native read of `voice.pt.ts` (now with the morro radio) are still open.
 
 Note (Claude): C6 merged into `ccr-18835e1f-5gcfbt`. What changed and what you can lean on:
 - **Morro radio (campaign):** `campHeard(prev, morro, viewer, nameOf)` in `src/content/banter.ts` (pure, tested)
