@@ -512,7 +512,8 @@ button:disabled { opacity: 0.35; cursor: default; }
 
 /* Battle keys (desktop only) and the pause veil. `.nohit` overlays never take a touch. */
 .kbd-hints { display: none; position: absolute; right: calc(12px + var(--safe-r)); top: calc(46px + var(--safe-t)); font-size: 11px; letter-spacing: 0.04em; color: #8a857b; background: rgba(9, 11, 17, 0.55); padding: 3px 8px; border-radius: 3px; }
-@media (hover: hover) and (pointer: fine) { .kbd-hints { display: block; } }
+@media (hover: hover) and (pointer: fine) { .kbd-hints { display: block; animation: kbd-fade 0.8s ease 12s forwards; } }
+@keyframes kbd-fade { to { opacity: 0; visibility: hidden; } }
 .pause-veil { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; background: rgba(5, 6, 8, 0.35); font-family: var(--display); font-weight: 800; font-size: 34px; letter-spacing: 0.24em; color: #f4ede0; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); }
 .pause-veil.on { display: flex; }
 

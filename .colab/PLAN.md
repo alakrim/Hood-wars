@@ -328,6 +328,18 @@ Claude measured this before A0, in headless Chromium (SwiftShader) at 844×390, 
   resolution.
 - **M1 snapshot (`416d519`, `q=high`):** Tactical battle sits at **29 scene calls** (after A6/A10/A11); Strategic
   Morro sits at **12 scene calls / 2,695 tris** (27 total incl. post/bloom). **93/93 tests** across 13 suites.
+- **Phase C sign-off snapshot (C8, production `dist/`, `q=high`, dsf 1, SwiftShader):**
+
+  | Screen | Scene calls | Total incl. post | Tris |
+  |---|---|---|---|
+  | menu | 32 | 47 | 51.2k |
+  | morro (C1 diorama) | 13 | 28 | 100.8k |
+  | deploy (def) | 31 | 46 | 51.0k |
+  | battle (live defence) | 30 | 45 | 70.9k |
+
+  Budgets hold (battle < 40, morro ≤ 20). Service worker `activated`; offline reload boots after one visit;
+  0 console / page errors, 0 failed requests. **166/166 tests** across 16 suites. `sim:batch -- 20 --map all
+  --tod all`: identical to the B6a baseline (all attack plans 30–50%, best defence hold 98%).
 
 ---
 

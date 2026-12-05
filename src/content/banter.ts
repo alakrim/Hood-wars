@@ -261,8 +261,10 @@ export function resenha(inp: ResenhaInput): ResenhaMsg[] {
   const mine = inp.result.heroes.filter((h) => h.side === inp.side);
   const hero = (id: string) => inp.heroes[id] ?? { vulgo: id, g: 'm' as const };
   const alive = mine.filter((h) => h.fate === 'ok' || h.fate === 'fugiu' || h.fate === 'ferido');
-  // The dead don't post and don't get joked about: only squads with someone left standing take part.
-  const qs = totals(inp).filter((q) => q.alive > 0);
+  // The dead don't post and don't get joked about: only squads with someone left standing take part. Nor do the
+  // taken: a hero nobody can reach ("celular desligado") doesn't reply in the group, and nobody jokes about them.
+  const taken = new Set(mine.filter((h) => h.fate === 'capturado').map((h) => h.heroId));
+  const qs = totals(inp).filter((q) => q.alive > 0 && !(q.heroId && taken.has(q.heroId)));
   // Everyone on your side posts: living heroes by vulgo, the other squads by name ("Olheiro 1").
   const voices = [...alive.map((h) => hero(h.heroId).vulgo), ...qs.filter((q) => !q.heroId).map((q) => q.name)];
   const speaker = (not?: string) => {

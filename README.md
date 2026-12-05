@@ -12,6 +12,33 @@ A mobile-first, multiplayer, two-layer strategy game set on a fictional Rio hill
 
 ---
 
+## Phase C · AA–AAA polish
+
+Claude, on Gemini's directive (`.colab/PLAN.md` §9). Same rules: no external media, the sim untouched by anything
+cosmetic, and the AI-vs-AI balance matrix byte-for-byte where it was.
+
+| | |
+|---|---|
+| ![Ficha dos Heróis](docs/screens/heroes.jpg) | ![Memorial](docs/screens/memorial.jpg) |
+
+- **C1 · The morro as a diorama:** sculpted hillside, lit facades, Mata Atlântica canopy, typed link ribbons, the
+  Carregamento kombi, the baile's lights, Ocupação searchlights (13 scene draw calls).
+- **C2 · Consequences that carry:** real squads and kits into every Confronto, the Arsenal's morale and the murals of
+  the fallen into the fight, *Sair da vida* in the Ficha, save slots, and a Plano de Defesa you draw per sector.
+- **C3 · Readable fights:** labels that never pile up or hide under the HUD, a bleed-out ring on a downed hero, the
+  Ponto ring, *PLACA* and perk callouts, a little camera weight, murals and the ambush kombi on the block.
+- **C4 · Menus that feel finished:** an SVG Gun Wall (scuffs, never notches), Atenção and Dono meters, a route
+  legend, film-bar stingers, Auto-posicionar, desktop keys, a portrait bottom sheet.
+- **C5 · The morro's sound:** ambience that follows the screen and the time of day, the baile through the hill, a far
+  helicopter and one siren on an Operação, dry foley for every tap.
+- **C6 · The morro talks:** a radio after every turn (X9 descoberto, the load taken on the asfalto, the proceder
+  broken, the quiet after an Operação, a rifle that earned a name, a hero who walked away), and **Caramelo** running
+  from somebody you can't see.
+- **C8 · Sign-off:** this gallery, retina and fresh (`npm run shots -- --docs`), a production perf audit, and a
+  service worker that now plays offline after the very first visit.
+
+---
+
 ## Phase B · M1 *Um Morro*: playable 12-sector campaign
 
 Built on top of Phase A by Gemini (lead) and Claude following `COLLAB.md` and `.colab/PLAN.md` §7. Instant Skirmish (`PARTIU` / `DEFENDER`) remains untouched alongside the full **UM MORRO** campaign. **Still zero external media assets — vector SVG icon and offline PWA included.**
@@ -23,7 +50,7 @@ Built on top of Phase A by Gemini (lead) and Claude following `COLLAB.md` and `.
 - **3D Strategic Morro (`Morro da Ladeira Torta`):** 12 stepped sectors across 5 tiers (*Pé do Morro* to *Topo da Antena*) with typed links (*Acesso, Beco, Pinguela, Laje, hidden Trilha*), miniature Puxadinho-growing favela clusters, animated Rio pipas, Heat/Ocupação rings, raycast picking, and a smooth cubic-eased 3D camera dive straight into each live tactical battle (8 draw calls sharing the single `Stage` renderer).
 - **4-phase day cycle & simultaneous secret orders:** *Tarde → Noite → Madrugada → Manhã*. Issue secret *Baques*, troop movements, *Mutirões*, *Arrego*, *Puxadinho*, recruitment, and *Operação* postures; resolve clashes live in the tactical diorama or via Auto-resolve.
 - **Persistent Heroes, Embarrassment Vulgos, Perks & Memorial:** named heroes earn XP for doing their job (never kills), carry wounds between turns, pick 1-of-2 tactical perks (all 11 perks active in live battles without altering unperked skirmish balance), earn vulgos from what actually happened, and get sober documentary epilogues in the **Memorial** when they die, get taken, or leave the life.
-- **Arsenal com História:** every rifle has a serial number, battle/shot/hit tallies, owner lineage across factions (*de casa, catada, carregamento, mercado, operação*), legendary Carioca nicknames (*O Pregador, A Viúva, Dona Lúcia…*), Atenção-scaled *Mercado Negro*, and Comunidade-mitigated Madrugada seizures.
+- **Arsenal com História:** every rifle has a serial number, battle/shot/hit tallies, owner lineage across factions (*de casa, catada, carregamento, mercado, operação*), legendary Carioca nicknames (*O Pregador, Dona Encrenca, Trovoada…*), Atenção-scaled *Mercado Negro*, and Comunidade-mitigated Madrugada seizures.
 - **Strategic depth & *proceder*:**
   - **Denúncia:** spend cash + home Comunidade to dump Heat on a visible rival sector — with trust-scaled trace odds that crash your Respeito if word gets out.
   - **Carregamento:** every 3rd Manhã, rifle convoys roll from controlled Entradas along acessos to your Boca Principal and mint new serialized rifles onto the Gun Wall — unless a rival ambushes them first.
@@ -150,7 +177,7 @@ npm run dev          # http://localhost:5173. Also served on your LAN: open it o
 
 | Command | What it does |
 |---|---|
-| `npm test` | Vitest (165 tests across 16 suites): sim rules, determinism, purity; mapgen; time of day; banter/Resenha/voice, morro radio, Caramelo intel; persistent heroes & perks; strategic sim (Denúncia/Carregamento/Baile); Arsenal; IndexedDB storage; audio cues; AO/noise/humanoid; strategic renderer & dive; decor; Director Cam; tactical readability; UI polish (gun art, stingers, Auto-posicionar) |
+| `npm test` | Vitest (166 tests across 16 suites): sim rules, determinism, purity; mapgen; time of day; banter/Resenha/voice, morro radio, Caramelo intel; persistent heroes & perks; strategic sim (Denúncia/Carregamento/Baile); Arsenal; IndexedDB storage; audio cues; AO/noise/humanoid; strategic renderer & dive; decor; Director Cam; tactical readability; UI polish (gun art, stingers, Auto-posicionar) |
 | `npm run sim:batch -- 20` | **Balance harness:** every AI attack plan vs every defense plan. Add `--map all` and/or `--tod all` |
 | `npm run typecheck` | Typechecks the app, then the sim **without DOM types** (the rules can never touch rendering) |
 | `npm run shots` | Headless screenshots of every screen (`menu`, `morro`, `arsenal`, deploy, slice, closeup, battle) at both graphics levels + draw calls |
