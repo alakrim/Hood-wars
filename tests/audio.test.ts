@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { BAILE, gunFor, HELI, moodMix, NIGHT_MIX, rojaoCue, shotCue, SILENCE, SIREN, squelchCue, UI_CUES, type MoodMix, type UiKind } from '../src/audio/cues';
+import { BAILE, BARK, barkCue, gunFor, HELI, moodMix, NIGHT_MIX, rojaoCue, shotCue, SILENCE, SIREN, squelchCue, UI_CUES, type MoodMix, type UiKind } from '../src/audio/cues';
 import { AudioEngine } from '../src/audio/engine';
 import { readFileSync } from 'node:fs';
 
 describe('audio cues (pure)', () => {
+  it('C6 · Caramelo barks from behind the walls: muffled, wet, quieter than any gun at the same spot', () => {
+    const b = barkCue(6, 0.4);
+    const gun = shotCue({ kit: 'cria', momento: false, dist: 6, pan: 0.4, seen: false });
+    expect(b.kind).toBe('bark');
+    expect(b.lowpass).toBeLessThanOrEqual(1000);
+    expect(b.wet).toBeGreaterThanOrEqual(0.5);
+    expect(b.gain).toBeLessThan(gun.gain);
+    expect(barkCue(20, 0).gain).toBeLessThan(b.gain);
+    expect(BARK.at).toHaveLength(2);
+  });
+
   it('maps kits to guns', () => {
     expect(gunFor('contencao')).toBe('rifle');
     expect(gunFor('barricadeiro')).toBe('shotgun');
@@ -112,7 +123,7 @@ describe('C5 · the morro between fights (pure)', () => {
   });
 
   it('keeps UI foley short, restrained and beep-free', () => {
-    const kinds: UiKind[] = ['tap', 'order', 'cancel', 'turnClose', 'dive', 'buy', 'retire'];
+    const kinds: UiKind[] = ['tap', 'order', 'cancel', 'turnClose', 'dive', 'buy', 'retire', 'radio'];
     expect(Object.keys(UI_CUES).sort()).toEqual([...kinds].sort());
     for (const k of kinds) {
       const c = UI_CUES[k];
@@ -189,11 +200,16 @@ describe('C5 · the engine and the autoplay rules', () => {
       // Once the context runs, the unlock listeners are gone.
       expect(listeners.get('pointerdown')).toEqual([]);
 
+      // C6 · Caramelo's two barks: one falling tone each.
+      const pre = n.oscillators;
+      a.play(barkCue(5, 0.2));
+      expect(n.oscillators - pre).toBe(BARK.at.length);
+
       const before = n.oscillators;
       for (let i = 0; i < 40; i++) a.ui('tap'); // one thump each; the timers that free voices never fire here
-      expect(n.oscillators - before).toBe(18);
+      expect(n.oscillators - before).toBe(17); // the bark above still holds one voice
       a.siren();
-      expect(n.oscillators - before).toBe(18);
+      expect(n.oscillators - before).toBe(17);
       a.setMood({ scene: 'battle', tod: 'tarde' });
       expect(a.mood.crickets).toBe(0);
     } finally {

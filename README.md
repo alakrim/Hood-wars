@@ -64,7 +64,7 @@ and its history are in `.colab/`). **No external media: every texture, model, so
 
 - Pistol, fuzil and doze sound different.
 - Gunfire you can't see comes in muffled and echoing: sound is intel.
-- Rojões, radio squelch, a hillside echo, a distant baile, crickets.
+- Rojões, radio squelch, a hillside echo, a distant baile, crickets, Caramelo barking somewhere down the beco.
 - The silence when it ends.
 
 **Humour**: dark, heavy and gritty, never silly. It's the bonde's gallows humour about themselves, with a *porra*
@@ -80,6 +80,12 @@ here and a *caralho* there. It's never at the residents or the dead.
   - *Patrocinado: gastou 92 balas. Cada uma é um quilo de feijão, caralho.*
   - A mother writes *"Se tu morrer eu te mato."*
   - If a hero died, it reads *"saiu do grupo."*, a goodbye, and nothing else.
+- **The morro radio** (campaign): after each turn, the bonde talks about the night's news.
+  - *"Vazou que a ligação foi nossa. No morro, X9 é pior que polícia. Agora o X9 somos nós."*
+  - *"Ocupação em Largo da Boca. Chamam aquilo de paz. É silêncio com fuzil."*
+  - When a hero leaves the life, no jokes: *"Mira entregou o ferro e desceu o morro. Ninguém falou nada."*
+- **Caramelo knows:** when the dog bolts from someone you can't see, a paw shows where he ran, two muffled barks,
+  and *"Caramelo correu do beco. Tem gente ali."* It's a hunch, not a spot.
 - **The street signs:** *Velas e Coroas*; *Jesus volta. A luz não.*
 
 **More to play:** three blocks (*Largo da Boca*, *Quadra do Baile*, *Escadaria do Valão*) from a deterministic
@@ -144,7 +150,7 @@ npm run dev          # http://localhost:5173. Also served on your LAN: open it o
 
 | Command | What it does |
 |---|---|
-| `npm test` | Vitest (150 tests across 16 suites): sim rules, determinism, purity; mapgen; time of day; banter/Resenha/voice; persistent heroes & perks; strategic sim (Denúncia/Carregamento/Baile); Arsenal; IndexedDB storage; audio cues; AO/noise/humanoid; strategic renderer & dive; decor; Director Cam; tactical readability; UI polish (gun art, stingers, Auto-posicionar) |
+| `npm test` | Vitest (165 tests across 16 suites): sim rules, determinism, purity; mapgen; time of day; banter/Resenha/voice, morro radio, Caramelo intel; persistent heroes & perks; strategic sim (Denúncia/Carregamento/Baile); Arsenal; IndexedDB storage; audio cues; AO/noise/humanoid; strategic renderer & dive; decor; Director Cam; tactical readability; UI polish (gun art, stingers, Auto-posicionar) |
 | `npm run sim:batch -- 20` | **Balance harness:** every AI attack plan vs every defense plan. Add `--map all` and/or `--tod all` |
 | `npm run typecheck` | Typechecks the app, then the sim **without DOM types** (the rules can never touch rendering) |
 | `npm run shots` | Headless screenshots of every screen (`menu`, `morro`, `arsenal`, deploy, slice, closeup, battle) at both graphics levels + draw calls |

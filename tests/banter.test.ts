@@ -4,7 +4,13 @@ import { KITS } from '../src/content/kits';
 import { HEROES } from '../src/content/heroes';
 import { UMA_LAJE } from '../src/content/maps/umaLaje';
 import { aiAttackPlan, defensePlan } from '../src/content/plans';
-import { allBanterKeys, Banter, GRIEF_LINES, resenha, type ResenhaInput, type Voice } from '../src/content/banter';
+import {
+  allBanterKeys, Banter, CAMP_MAX, CAMP_RADIO, campHeard, campRadioKeys, CARAMELO_COOLDOWN, CARAMELO_LINES, CARAMELO_RANGE,
+  CarameloWatch, GRIEF_LINES, MorroRadio, OPERACAO_HEAT, resenha, type CampHeard, type Lurker, type ResenhaInput, type Voice,
+} from '../src/content/banter';
+import { createCampaign, type ChronicleEntry, type MorroState } from '../src/sim/strategic/index';
+import { MAPS } from '../src/content/maps/index';
+import { CarameloController, computeDecorLayout } from '../src/render/decor';
 import { DICTS } from '../src/i18n/index';
 import { VOICE_PT } from '../src/i18n/voice.pt';
 
@@ -172,5 +178,197 @@ describe('the voice: dark, heavy, gritty (the human\'s direction)', () => {
     expect(a!.key).toMatch(new RegExp(`^banter\\.grief\\.[1-${GRIEF_LINES}]$`));
     expect(v.map((x) => x.name)).toContain(a!.who);
     expect(new Banter(1).grief([])).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------- C6 · the morro radio
+
+describe('C6 · the morro radio (campHeard + MorroRadio)', () => {
+  const morro = (): MorroState => createCampaign({ seed: 7 });
+  const seen = (m: MorroState) => ({ tod: m.tod, chron: m.chronicle.length });
+  const push = (m: MorroState, kind: ChronicleEntry['kind'], sectorId: string, faction?: 'bonde' | 'firma', turn = m.turn) =>
+    m.chronicle.push({ turn, day: m.day, tod: m.tod, kind, sectorId, faction, params: { sector: `S:${sectorId}` } });
+  const cues = (h: CampHeard[]) => h.map((x) => `${x.cue}.${x.side}`);
+
+  it('says nothing when the campaign was just opened, or when nothing happened', () => {
+    const m = morro();
+    push(m, 'operacao', 'boca-sul', 'bonde');
+    expect(campHeard(undefined, m, 'bonde')).toEqual([]);
+    expect(campHeard(seen(m), m, 'bonde')).toEqual([]);
+  });
+
+  it('knows whose news it is: a clean Denúncia names nobody, so it is theirs when it lands on ours', () => {
+    const m = morro();
+    const prev = seen(m);
+    push(m, 'denuncia', 'boca-sul'); // ours: somebody called the asfalto on us
+    push(m, 'denuncia', 'boca-leste'); // theirs: that call was ours
+    push(m, 'denunciaTraced', 'boca-leste', 'bonde'); // and ours got traced
+    push(m, 'convoyAmbushed', 'feira', 'firma'); // they took our load
+    expect(cues(campHeard(prev, m, 'bonde')).sort()).toEqual(['convoyAmbushed.them', 'denuncia.them', 'x9.us'].sort());
+    // The same night from the other side (four pieces of news: the lightest, their own clean call, waits).
+    expect(cues(campHeard(prev, m, 'firma'))).toEqual(['convoyAmbushed.us', 'denuncia.them', 'x9.them']);
+  });
+
+  it(`puts the heaviest news first, one line per kind and side, never more than ${CAMP_MAX}`, () => {
+    const m = morro();
+    const prev = seen(m);
+    push(m, 'baile', 'quadra', 'bonde');
+    push(m, 'operacao', 'boca-sul', 'bonde');
+    push(m, 'operacao', 'lajes-oeste', 'bonde');
+    push(m, 'convoyArrived', 'boca-sul', 'bonde');
+    push(m, 'denunciaTraced', 'boca-sul', 'bonde');
+    const h = campHeard(prev, m, 'bonde');
+    expect(h).toHaveLength(CAMP_MAX);
+    expect(cues(h)).toEqual(['x9.us', 'operacao.us', 'convoyArrived.us']);
+    expect(h[1].p.sector).toBe('S:boca-sul');
+  });
+
+  it('warns when the madrugada starts with one of ours hot enough for an Operação, by name', () => {
+    const m = morro();
+    const prev = { tod: 'noite', chron: m.chronicle.length };
+    m.tod = 'madrugada';
+    m.sectors['boca-sul'].heat = OPERACAO_HEAT;
+    m.sectors['boca-leste'].heat = 99; // theirs: not our worry
+    const h = campHeard(prev, m, 'bonde', (id) => `name:${id}`);
+    expect(cues(h)).toEqual(['warn.all']);
+    expect(h[0].p.sector).toBe('name:boca-sul');
+    m.sectors['boca-sul'].heat = OPERACAO_HEAT - 1;
+    expect(campHeard(prev, m, 'bonde')).toEqual([]);
+  });
+
+  it('hears the quiet after an Operação on the next turn, and only then', () => {
+    const m = morro();
+    push(m, 'operacao', 'boca-leste', 'firma', m.turn - 2);
+    const prev = { tod: 'manha', chron: m.chronicle.length };
+    m.tod = 'tarde';
+    expect(cues(campHeard(prev, m, 'bonde'))).toEqual(['aftermath.all']);
+    expect(campHeard({ tod: 'tarde', chron: m.chronicle.length }, m, 'bonde')).toEqual([]);
+  });
+
+  it("doesn't repeat itself until a pool runs dry, and never has a hero announce their own leaving", () => {
+    const r = new MorroRadio(3);
+    const voices = [{ name: 'Gato', g: 'm' as const }, { name: 'Mira', g: 'f' as const }];
+    const heard: CampHeard = { cue: 'retire', side: 'us', p: { name: 'Gato', g: 'm' } };
+    const n = CAMP_RADIO['retire.us'];
+    const keys = Array.from({ length: n }, () => r.say(heard, voices)!);
+    expect(new Set(keys.map((l) => l.key)).size).toBe(n);
+    for (const l of keys) {
+      expect(l.who).toBe('Mira');
+      expect(l.p).toEqual({ name: 'Gato', g: 'm' });
+    }
+    expect(r.say(heard, voices)).not.toBeNull(); // then it starts over
+    expect(new MorroRadio(1).say(heard, [{ name: 'Gato', g: 'm' }])!.who).toBe(''); // nobody else: the morro says it
+  });
+
+  it('is the same radio for the same seed', () => {
+    const h: CampHeard[] = [{ cue: 'operacao', side: 'us', p: { sector: 'X' } }, { cue: 'baile', side: 'them', p: { sector: 'Y' } }];
+    const v = [{ name: 'Gato', g: 'm' as const }, { name: 'Mira', g: 'f' as const }];
+    expect(new MorroRadio(9).lines(h, v)).toEqual(new MorroRadio(9).lines(h, v));
+  });
+});
+
+describe('C6 · the campaign voice keeps the line', () => {
+  const swear = /\b(porra|caralho|puta que pariu)\b/i;
+  const joke = /(kkk|lol|lmao|🙏|😂|🏅)/i;
+
+  it('has every morro radio pool written, in Carioca and in English, with the same placeholders', () => {
+    expect(campRadioKeys().length).toBeGreaterThanOrEqual(50);
+    for (const k of campRadioKeys()) {
+      expect(VOICE_PT[k], k).toBeTruthy();
+      expect(EN[k], k).toBeTruthy();
+      // Names, sectors and rifles only: nothing on the radio counts bodies.
+      for (const m of PT[k].matchAll(/\{(\w+)\}/g)) expect(['sector', 'name', 'nick'], k).toContain(m[1]);
+      expect(PT[k], k).not.toMatch(/\b(mat(ou|amos|aram)|kill)/i);
+    }
+  });
+
+  it('says goodbye to a hero who walks away with no joke and no swearing', () => {
+    for (let i = 1; i <= CAMP_RADIO['retire.us']; i++) {
+      for (const d of [PT, EN]) {
+        const v = d[`radio.camp.retire.us.${i}`];
+        expect(v).not.toMatch(swear);
+        expect(v).not.toMatch(joke);
+      }
+    }
+  });
+
+  it('keeps swearing now-and-then across the whole voice, the new lines included', () => {
+    const camp = campRadioKeys().map((k) => VOICE_PT[k]);
+    const r = camp.filter((l) => swear.test(l)).length / camp.length;
+    expect(r).toBeGreaterThan(0.1);
+    expect(r).toBeLessThan(0.4);
+  });
+});
+
+// ---------------------------------------------------------------- C6 · B9b Caramelo
+
+describe('C6 · Caramelo as intel (CarameloWatch)', () => {
+  const dog = (mode: string, cx = 10, cy = 10) => ({ mode, cx, cy });
+  const hidden: Lurker = { cx: 12, cy: 11, seen: false };
+
+  it('speaks when he bolts with someone unseen close by, and points at the lurker', () => {
+    const w = new CarameloWatch(1);
+    expect(w.update(0, dog('idle'), [hidden], false)).toBeNull();
+    const r = w.update(0.1, dog('flee'), [hidden], false, [{ name: 'Mira', g: 'f' }]);
+    expect(r).not.toBeNull();
+    expect(r!.line.key).toMatch(new RegExp(`^banter\\.caramelo\\.[1-${CARAMELO_LINES}]$`));
+    expect(r!.line.who).toBe('Mira');
+    expect(r!.at).toEqual({ cx: 12, cy: 11 });
+    expect(w.update(0.2, dog('flee'), [hidden], false)).toBeNull(); // still running: already said
+  });
+
+  it('stays quiet for someone you already see, someone far, or a dog that just wanders', () => {
+    const run = (lurkers: Lurker[], mode = 'flee') => {
+      const w = new CarameloWatch(2);
+      w.update(0, dog('idle'), lurkers, false);
+      return w.update(1, dog(mode), lurkers, false);
+    };
+    expect(run([{ ...hidden, seen: true }])).toBeNull();
+    expect(run([{ cx: 10 + CARAMELO_RANGE + 0.5, cy: 10, seen: false }])).toBeNull();
+    expect(run([hidden], 'wander')).toBeNull();
+    expect(run([])).toBeNull();
+  });
+
+  it(`waits ${CARAMELO_COOLDOWN} s between warnings, and says nothing in the silence after a death`, () => {
+    const w = new CarameloWatch(3);
+    const bolt = (t: number, quiet = false) => {
+      w.update(t - 0.05, dog('idle'), [hidden], quiet);
+      return w.update(t, dog('flee'), [hidden], quiet);
+    };
+    expect(bolt(1)).not.toBeNull();
+    expect(bolt(1 + CARAMELO_COOLDOWN - 1)).toBeNull();
+    expect(bolt(1 + CARAMELO_COOLDOWN + 0.5, true)).toBeNull(); // grief
+    expect(bolt(1 + CARAMELO_COOLDOWN + 1)).not.toBeNull();
+  });
+
+  it("runs alongside a real fight and a real dog without changing the battle, and speaks up on a flank", () => {
+    let fired = 0;
+    for (const id of ['uma-laje', 'quadra'] as const) {
+      const g = buildGrid(MAPS[id]);
+      const lay = computeDecorLayout(g);
+      for (const seed of [1, 2]) {
+        const mk = () => new Battle({ grid: g, kits: KITS, atk: aiAttackPlan(g, 'becos'), def: defensePlan(g, 'fechaEntrada'), seed });
+        const plain = mk();
+        const watched = mk();
+        const dg = new CarameloController(g, lay.carameloCells, lay.carameloStart, seed);
+        const w = new CarameloWatch(seed);
+        plain.runToEnd();
+        while (!watched.result) {
+          watched.step();
+          dg.step(1 / 30, { phase: 'battle', tod: 'noite', battle: watched, owner: 'def' });
+          const lk: Lurker[] = [];
+          for (const s of watched.soldiers) {
+            if (s.side === 'def' || s.status !== 'active' || s.node < 0) continue;
+            const c = watched.g.nodes[s.node].cell;
+            lk.push({ cx: c % g.w, cy: Math.floor(c / g.w), seen: watched.spotted.def[s.id] === 1 });
+          }
+          const at = dg.cell >= 0 ? { mode: dg.mode, cx: dg.cell % g.w, cy: Math.floor(dg.cell / g.w) } : null;
+          if (w.update(watched.tick / 30, at, lk, false)) fired++;
+        }
+        expect(watched.hash(), `${id} ${seed}`).toBe(plain.hash());
+        expect(watched.result).toEqual(plain.result);
+      }
+    }
+    expect(fired).toBeGreaterThan(0);
   });
 });

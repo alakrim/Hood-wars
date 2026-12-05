@@ -19,7 +19,7 @@ The tone is heavy and realistic. The game is **Carioca Brazilian Portuguese firs
 |---|---|
 | `npm install` | Deps (Node 20+; developed on 22) |
 | `npm run dev` | Vite dev server on :5173 (`--host`, so phones on the LAN can open it) |
-| `npm test` | Vitest: 150 tests across 16 suites (sim, heroes, strategic, bridge, arsenal, storage, banter, render, readability, polish, audio) |
+| `npm test` | Vitest: 165 tests across 16 suites (sim, heroes, strategic, bridge, arsenal, storage, banter, render, readability, polish, audio) |
 | `npm run typecheck` | App tsconfig, then `tsconfig.sim.json`, which has **no DOM lib** |
 | `npm run sim:batch -- 20` | Balance harness: 3 AI attack plans × 3 defense plans × N seeds (~40 ms/battle). `--map all`, `--tod all` |
 | `npm run shots` | Headless screenshots of every screen (incl. `morro`, `arsenal`) at both tiers into `shots/`, with draw calls |
@@ -92,7 +92,8 @@ src/sim/strategic/   M1 strategic layer (B1, B4, B5, B9a): morro.ts (12 sectors)
                      orders, intel/X9, Operações/Ocupação, Denúncia, Carregamento convoys + ambush, Quadra Baile),
                      arsenal.ts (serialized weapons, legends, looting, seizures, Mercado Negro), ai.ts.
 src/content/         kits.ts, heroes.ts, maps/, plans.ts, signs.ts, vulgos.ts, weapons.ts; banter.ts (lull banter,
-                     grief, the morro reacting, resenha — pure, own seeded RNG, i18n keys out).
+                     grief, the morro reacting, resenha, C6 morro radio `campHeard` + `MorroRadio`, C6 Caramelo
+                     `CarameloWatch` — pure, own seeded RNG, i18n keys out).
 src/i18n/            pt.ts (source) + en.ts UI strings; voice.pt.ts + voice.en.ts: the bonde's voice, layered on top.
 src/render/          stage.ts (renderer, camera, Timer, Tier Slicer, applyPreset, setStrategic, dispose), world.ts,
                      strategic.ts (B2 3D stepped morro in 8 draws, raycast pick, DiveController), proc/ (noise,
@@ -101,15 +102,16 @@ src/render/          stage.ts (renderer, camera, Timer, Tier Slicer, applyPreset
                      directorCam.ts, units.ts, fx.ts, perf.ts.
 src/audio/           cues.ts (pure: event → gain/pan/low-pass/wet; C5 `moodMix` for the menu/morro/battle
                      ambience by time of day, baile and Operação, `UI_CUES` foley specs) + engine.ts (Web Audio
-                     synthesis, no files; `setMood`, `ui(kind)`, `siren()`; the context is created only on the
+                     synthesis, no files; `setMood`, `ui(kind)`, `siren()`, C6 `barkCue`; the context is created only on the
                      first tap or key, via `installUnlock()` in `App`).
 src/ui/              app.ts (menu + ?mode=campaign + flows), campaign.ts (3D morro, orders, Confrontos, dive,
                      Crônica, Atenção/Dono meters + route legend, folding sector panel / portrait bottom sheet),
                      arsenal.ts (Gun Wall + Mercado Negro), weaponSvg.ts (C4 inline-SVG gun art, pure string),
-                     stinger.ts (C4 film-bar stingers: pure `stingersFor` diff + `StingerHost`), heroesModal.ts
+                     stinger.ts (C4 film-bar stingers: pure `stingersFor` diff + `StingerHost`), radioTicker.ts
+                     (C6 morro radio lines under the top bar; waits for stingers, dives, modals), heroesModal.ts
                      (Ficha + perk picker), memorial.ts (B3 Memorial), storage.ts (IndexedDB + localStorage
                      fallback), deploy.ts (Auto-posicionar via `assignTemplate`), battle.ts (HUD, radio + banter,
-                     audio + FX, Director Cam, desktop keys), labels.ts, result.ts, resenha.ts.
+                     audio + FX, Director Cam, desktop keys, C6 Caramelo intel), labels.ts, result.ts, resenha.ts.
 public/              B11 offline PWA: manifest.webmanifest, sw.js (zero-dep cache worker), icon.svg (vector).
 ```
 
@@ -181,13 +183,17 @@ phone-landscape viewport like 844×390 (`locale: 'pt-BR'` to see Carioca).
   - B7 full M1 Campaign UI (`UM MORRO`, Arsenal Gun Wall, Hero Ficha + perk picker, Crônica, live tactical dives);
   - B10a all 11 hero perks wired into tactical `Battle`;
   - B11 offline PWA (`manifest.webmanifest`, `sw.js`, `icon.svg`) + M1 `docs/screens/` & docs.
-- **Phase C · AA–AAA polish (C1–C5 so far):** C1 diorama morro; C2 bridge & consequences; C3 tactical readability
+- **Phase C · AA–AAA polish (C1–C6 so far):** C1 diorama morro; C2 bridge & consequences; C3 tactical readability
   (label declutter, bleed rings, callouts, shake, Ponto ring, murals + kombi); C4 menus & campaign UX (SVG Gun Wall,
   Atenção/Dono meters, route legend, Calor bar, stingers, Auto-posicionar, bracket deploy tiles, first-time hints,
   keyboard: Space/1·2·3/D/Esc + global Escape for modals, portrait bottom sheet); C5 audio scape (ambience that
   follows screen, time of day, baile and Operação: day murmur, night crickets, far helicopter, one siren; tactile
-  noise/thump foley for tap, order, cancel, turn close, dive, buy, retire).
-- **Checks:** 150 tests green across 16 suites, `typecheck` (app + sim) clean, Vite build clean, headless Chromium E2E +
+  noise/thump foley for tap, order, cancel, turn close, dive, buy, retire); C6 gritty campaign voice (a morro radio
+  ticker after each turn: Denúncia clean vs X9 traced, Carregamento arrived vs taken, baile vs proceder broken, the
+  madrugada warning, Operação/Ocupação and the quiet after, a rifle crowned Lendária, a somber line when a hero
+  leaves the life) and B9b Caramelo intel (when the dog bolts near an enemy you can't see: a paw `?` held on screen,
+  two muffled barks, a radio line; 22 s cooldown, silent in grief, battle hash untouched).
+- **Checks:** 165 tests green across 16 suites, `typecheck` (app + sim) clean, Vite build clean, headless Chromium E2E +
   PWA verified with 0 errors.
 
 **Known gaps**

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { campHeard, MorroRadio, type CampHeard, type CampVoice } from '../content/banter';
 import { HEROES } from '../content/heroes';
 import { KITS } from '../content/kits';
 import { getMap } from '../content/maps/index';
@@ -69,6 +70,7 @@ import { showArsenalModal } from './arsenal';
 import { showHeroesModal } from './heroesModal';
 import { showMemorial } from './memorial';
 import { loadCampaign, saveCampaign, type CampaignSave } from './storage';
+import { RadioTicker } from './radioTicker';
 import { StingerHost, stingersFor, stingSnapshot, type Sting, type StingSnapshot } from './stinger';
 import type { App } from './app';
 import type { CampaignResultInfo } from './result';
@@ -121,6 +123,10 @@ export interface CampaignBundle {
   liveConfronto?: string;
   /** C4 · What the stingers last announced (in memory only: a fresh load replays just the day card). */
   sting?: StingSnapshot;
+  /** C6 · News for the morro radio that didn't come from the Crônica (a rifle crowned, a hero walking away). */
+  radioDue?: CampHeard[];
+  /** C6 · The radio's memory, so it doesn't repeat itself across screens (in memory only). */
+  radio?: MorroRadio;
 }
 
 /** The way the attackers come up decides which plan they run (C2). */
@@ -222,6 +228,7 @@ export class CampaignScreen {
   private popKey: 'atc' | 'dono' | 'legend' | null = null;
   private panelOpen = true;
   private stingers: StingerHost;
+  private ticker: RadioTicker;
   private hint: HTMLElement | null = null;
 
   private view: StrategicView;
@@ -260,7 +267,13 @@ export class CampaignScreen {
 
     this.buildBadges();
     this.stingers = new StingerHost(() => this.app.settings.flashes);
-    this.root.append(this.badgesEl, this.hudTop, this.inspector, this.orderBar, this.actionBar, this.bannerHost, this.pop, this.stingers.el);
+    // C6 · The radio waits for whatever has the player's eyes: a stinger, the dive, a modal.
+    this.ticker = new RadioTicker(
+      () => this.stingers.showing || this.diving || !!this.app.ui.querySelector('.modal, .memorial, .resenha'),
+      () => audio.ui('radio'),
+    );
+    this.root.append(this.badgesEl, this.hudTop, this.inspector, this.orderBar, this.actionBar, this.bannerHost, this.pop,
+      this.ticker.el, this.stingers.el);
     this.app.ui.append(this.root);
     window.addEventListener('pointerdown', this.onDocDown, true);
     if (this.morro.turn === 1 && this.morro.phase === 'orders' && !hintSeen(HINT_CAMP)) this.showHint();
@@ -428,7 +441,9 @@ export class CampaignScreen {
   /** C4 · Stingers for whatever changed since the player last looked. */
   private announce(): void {
     const due = stingersFor(this.bundle.sting, this.morro);
+    const heard = campHeard(this.bundle.sting, this.morro, PLAYER_FACTION, (id) => sectorDefById(MORRO_LADEIRA_TORTA, id).name);
     this.bundle.sting = stingSnapshot(this.morro);
+    this.hearRadio(heard);
     // C5 · the morro's sound follows the board: day or night, a baile on, an Operação up.
     const m = this.morro;
     const lastOp = m.chronicle.reduce((acc, e) => (e.kind === 'operacao' || e.kind === 'ocupacao' ? Math.max(acc, e.turn) : acc), -1);
@@ -442,6 +457,19 @@ export class CampaignScreen {
     if (due.some((s) => s.kind === 'operacao' || s.kind === 'ocupacao')) audio.siren();
     if (due.length === 0 || this.diving) return;
     this.stingers.push(due.map((s) => this.stingView(s)));
+  }
+
+  /** C6 · Put the night's news on the morro radio, said by somebody still standing. */
+  private hearRadio(heard: CampHeard[]): void {
+    const all = [...heard, ...(this.bundle.radioDue ?? [])];
+    this.bundle.radioDue = [];
+    if (!all.length) return;
+    this.bundle.radio ??= new MorroRadio(Math.floor(Math.random() * 1e9));
+    const voices: CampVoice[] = Object.values(this.bundle.heroes)
+      .filter((r) => r.faction === PLAYER_FACTION && (r.status === 'active' || r.status === 'wounded'))
+      .sort((a, b) => (a.def.id < b.def.id ? -1 : 1))
+      .map((r) => ({ name: r.def.vulgo, g: r.def.gender }));
+    this.ticker.push(this.bundle.radio.lines(all, voices).map((l) => ({ who: l.who, text: t(l.key, l.p) })));
   }
 
   private stingView(s: Sting): { kind: Sting['kind']; title: string; sub?: string } {
@@ -569,6 +597,8 @@ export class CampaignScreen {
             retire: (roster, heroId) => {
               const sq = this.morro.squads.find((x) => x.heroes.some((hh) => hh.id === heroId));
               const where = sq ? sectorDefById(MORRO_LADEIRA_TORTA, sq.sectorId).name : '';
+              const r = roster[heroId];
+              if (r && (r.status === 'active' || r.status === 'wounded')) (this.bundle.radioDue ??= []).push({ cue: 'retire', side: 'us', p: { name: r.def.vulgo, g: r.def.gender } });
               return retireHero(roster, heroId, this.morro.turn, where);
             },
           },
@@ -1056,6 +1086,11 @@ export class CampaignScreen {
       seed: brief.seed,
       nicknames: LEGENDARY_NICKNAMES,
     });
+    // C6 · A rifle that earned a name gets talked about on the morro radio, whoever's side it's on.
+    for (const w of weapons) {
+      if (w.kind !== 'legendary' || !w.nickname) continue;
+      (this.bundle.radioDue ??= []).push({ cue: 'lendaria', side: w.toFaction === PLAYER_FACTION ? 'us' : 'them', p: { nick: w.nickname } });
+    }
     applyConfrontoResult(this.morro, {
       confrontoId: conf.id,
       result,
@@ -1144,6 +1179,7 @@ export class CampaignScreen {
     this.unhook();
     window.removeEventListener('pointerdown', this.onDocDown, true);
     this.stingers.destroy();
+    this.ticker.destroy();
     this.view.dive.cancel();
     this.app.stage.setStrategic(null);
     this.view.dispose();

@@ -6,6 +6,11 @@ import { soldierPos } from '../render/units';
 import { t } from '../i18n';
 import { h } from './dom';
 
+/** A paw, drawn in code (no image files): four toes and a pad. */
+const PAW_SVG =
+  '<svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="13.6" rx="4.6" ry="3.8"/>' +
+  '<circle cx="4.1" cy="8.4" r="1.9"/><circle cx="8" cy="5.1" r="2"/><circle cx="12" cy="5.1" r="2"/><circle cx="15.9" cy="8.4" r="1.9"/></svg>';
+
 const ABBR: Record<string, string> = { cria: 'CR', contencao: 'FZ', barricadeiro: 'BR', olheiro: 'OL' };
 export const kitAbbr = (k: string) => ABBR[k] ?? k.slice(0, 2).toUpperCase();
 
@@ -95,7 +100,7 @@ export class Labels {
   private map = new Map<number, LabelEls>();
   private rings = new Map<number, Ring>();
   private callouts: Callout[] = [];
-  private sounds: Array<{ el: HTMLElement; pos: THREE.Vector3; until: number }> = [];
+  private sounds: Array<{ el: HTMLElement; pos: THREE.Vector3; until: number; pin?: boolean }> = [];
   private p = new THREE.Vector3();
   private acc = new THREE.Vector3();
   private measuredAt = -99;
@@ -214,9 +219,26 @@ export class Labels {
         continue;
       }
       const sp = this.stage.project(s.pos);
-      s.el.style.left = `${sp.x}px`;
-      s.el.style.top = `${sp.y}px`;
-      s.el.style.opacity = sp.behind ? '0' : String(Math.min(1, left / 1.2));
+      let { x, y } = sp;
+      let behind = sp.behind;
+      if (s.pin) {
+        // Caramelo's paw stays on screen, held to the edge nearest the dog: it says where to look, not who's there.
+        const w = this.el.clientWidth || innerWidth;
+        const hh = this.el.clientHeight || innerHeight;
+        if (behind) {
+          x = w - x;
+          y = hh;
+        }
+        const nx = Math.max(22, Math.min(w - 22, x));
+        const ny = Math.max(this.safeTop + 18, Math.min(hh - 22, y));
+        s.el.classList.toggle('edge', nx !== x || ny !== y);
+        x = nx;
+        y = ny;
+        behind = false;
+      }
+      s.el.style.left = `${x}px`;
+      s.el.style.top = `${y}px`;
+      s.el.style.opacity = behind ? '0' : String(Math.min(1, left / 1.2));
     }
   }
 
@@ -341,10 +363,12 @@ export class Labels {
     return { root, nm, sup, mor, tag, lead, w: 0, h: 0 };
   }
 
-  sound(pos: THREE.Vector3, now: number): void {
-    const el = h('div', { class: 'sound' }, '?');
+  /** A `?` where something was heard and not seen. `paw`: Caramelo ran from something (C6). */
+  sound(pos: THREE.Vector3, now: number, kind: 'shot' | 'paw' = 'shot'): void {
+    const el = h('div', { class: kind === 'paw' ? 'sound paw' : 'sound' }, '?');
+    if (kind === 'paw') el.insertAdjacentHTML('afterbegin', PAW_SVG);
     this.el.append(el);
-    this.sounds.push({ el, pos: pos.clone(), until: now + 3 });
+    this.sounds.push({ el, pos: pos.clone(), until: now + (kind === 'paw' ? 3.6 : 3), pin: kind === 'paw' });
   }
 
   clear(): void {

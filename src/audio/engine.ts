@@ -1,4 +1,4 @@
-import { BAILE, HELI, moodMix, NIGHT_MIX, SILENCE, SIREN, UI_CUES, type Cue, type Gun, type MoodMix, type MoodView, type UiKind } from './cues';
+import { BAILE, BARK, HELI, moodMix, NIGHT_MIX, SILENCE, SIREN, UI_CUES, type Cue, type Gun, type MoodMix, type MoodView, type UiKind } from './cues';
 
 /**
  * The morro's sound, synthesized with Web Audio: no files. Gunfire, rojões and the radio go through a combat bus
@@ -290,6 +290,7 @@ export class AudioEngine {
     let end = t;
     if (c.kind === 'gun') end = this.gun(c.gun ?? 'pistol', vg, t);
     else if (c.kind === 'rojao') end = this.rojao(vg, t);
+    else if (c.kind === 'bark') end = this.bark(vg, t);
     else end = this.squelch(vg, t);
     this.voices++;
     window.setTimeout(() => {
@@ -365,6 +366,35 @@ export class AudioEngine {
     o.start(b);
     o.stop(b + 0.55);
     return b + 0.6;
+  }
+
+  /** C6 · Caramelo: two short barks, a falling growl-tone with a puff of noise on each. */
+  private bark(out: AudioNode, t: number): number {
+    const ctx = this.ctx!;
+    for (const at of BARK.at) {
+      const b = t + at;
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(BARK.from, b);
+      o.frequency.exponentialRampToValueAtTime(BARK.to, b + BARK.dur);
+      const oe = ctx.createGain();
+      oe.gain.setValueAtTime(0.0001, b);
+      oe.gain.linearRampToValueAtTime(0.5, b + 0.012);
+      oe.gain.exponentialRampToValueAtTime(0.0001, b + BARK.dur);
+      o.connect(oe).connect(out);
+      o.start(b);
+      o.stop(b + BARK.dur + 0.02);
+      const n = this.noiseSource(b, BARK.dur);
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = BARK.band;
+      f.Q.value = 1.2;
+      const ne = ctx.createGain();
+      ne.gain.setValueAtTime(0.6, b);
+      ne.gain.exponentialRampToValueAtTime(0.001, b + BARK.dur * 0.8);
+      n.connect(f).connect(ne).connect(out);
+    }
+    return t + BARK.at[BARK.at.length - 1] + BARK.dur + 0.05;
   }
 
   private squelch(out: AudioNode, t: number): number {

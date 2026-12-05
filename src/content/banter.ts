@@ -1,4 +1,5 @@
 import type { BattleResult, SoldierTally } from '../sim/battle';
+import type { ChronicleEntry, FactionId, MorroState } from '../sim/strategic/types';
 import type { KitId, Side } from '../sim/types';
 
 /**
@@ -331,6 +332,234 @@ export function resenha(inp: ResenhaInput): ResenhaMsg[] {
   return msgs;
 }
 
+// ---------------------------------------------------------------- the morro radio (C6)
+
+/**
+ * What the radio on the morro talks about between turns, in the same voice as the bonde's radio in a fight.
+ * `us` / `them` is whose it was (see `campHeard`); `all` is the morro itself.
+ */
+export type CampCue =
+  | 'denuncia' | 'x9' | 'convoyArrived' | 'convoyAmbushed' | 'baile' | 'baileBroken'
+  | 'warn' | 'operacao' | 'ocupacao' | 'aftermath' | 'lendaria' | 'retire';
+export type CampSide = 'us' | 'them' | 'all';
+
+/** Lines per pool: `radio.camp.<cue>.<side>.<n>`, n from 1. */
+export const CAMP_RADIO: Readonly<Record<string, number>> = {
+  'denuncia.us': 3, // our call to the asfalto went through, nobody traced it
+  'denuncia.them': 3, // somebody called the asfalto on one of ours
+  'x9.us': 3, // the call was traced back to us: X9 descoberto
+  'x9.them': 3, // the call was traced back to them
+  'convoyArrived.us': 3,
+  'convoyArrived.them': 2,
+  'convoyAmbushed.us': 3, // we took theirs on the asfalto
+  'convoyAmbushed.them': 3, // ours was taken
+  'baile.us': 3,
+  'baile.them': 2,
+  'baileBroken.us': 3, // we broke the proceder
+  'baileBroken.them': 3, // they broke it on our baile
+  'warn.all': 3, // the madrugada starts with one of ours too hot
+  'operacao.us': 3,
+  'operacao.them': 2,
+  'ocupacao.us': 2,
+  'ocupacao.them': 2,
+  'aftermath.all': 3, // the turn after an Operação: the quiet
+  'lendaria.us': 3,
+  'lendaria.them': 2,
+  'retire.us': 3, // somber: no jokes, no swearing
+};
+/** At most this many radio lines per turn: the heaviest news goes first, the rest waits for the Crônica. */
+export const CAMP_MAX = 3;
+/** The engine's Operação line (`resolveMadrugadaOperacoes`): a sector this hot can get one tonight. */
+export const OPERACAO_HEAT = 60;
+
+/** One thing the radio heard about, before it's put into words. */
+export interface CampHeard {
+  cue: CampCue;
+  side: CampSide;
+  p: Params;
+}
+
+/** Heaviest first. */
+const CAMP_ORDER: readonly string[] = [
+  'x9.us', 'ocupacao.us', 'operacao.us', 'baileBroken.them', 'baileBroken.us', 'convoyAmbushed.them', 'convoyAmbushed.us',
+  'denuncia.them', 'x9.them', 'warn.all', 'ocupacao.them', 'operacao.them', 'convoyArrived.us', 'denuncia.us',
+  'convoyArrived.them', 'baile.us', 'baile.them', 'aftermath.all',
+];
+
+const CHRON_CUE: Partial<Record<ChronicleEntry['kind'], CampCue>> = {
+  denuncia: 'denuncia',
+  denunciaTraced: 'x9',
+  convoyArrived: 'convoyArrived',
+  convoyAmbushed: 'convoyAmbushed',
+  baile: 'baile',
+  baileBroken: 'baileBroken',
+  operacao: 'operacao',
+  ocupacao: 'ocupacao',
+};
+
+/** What the screen last showed (the C4 stinger snapshot fits). */
+export interface CampSeen {
+  tod: string;
+  chron: number;
+}
+
+/**
+ * What the radio has to say about the turn that just closed, from `viewer`'s side: new Crônica entries (one line
+ * per kind and side, the first sector named), the madrugada warning, and the quiet after an Operação.
+ * With no `prev` (the campaign was just opened) the radio says nothing. Pure.
+ *
+ * `nameOf` names a sector for the madrugada warning (the Crônica entries carry their own names).
+ *
+ * Whose it was: the entry's faction for everything but a clean Denúncia, which names nobody. That one was aimed at
+ * the target's owner, so it's `them` when the target is ours.
+ */
+export function campHeard(
+  prev: CampSeen | undefined, m: MorroState, viewer: FactionId, nameOf: (sectorId: string) => string = (id) => id,
+): CampHeard[] {
+  if (!prev || m.phase === 'ended') return [];
+  const found = new Map<string, CampHeard>();
+  let opNow = false;
+  for (const e of m.chronicle.slice(prev.chron)) {
+    const cue = CHRON_CUE[e.kind];
+    if (!cue) continue;
+    if (cue === 'operacao' || cue === 'ocupacao') opNow = true;
+    const ours = cue === 'denuncia' ? m.sectors[e.sectorId ?? '']?.owner !== viewer : e.faction === viewer;
+    const side: CampSide = ours ? 'us' : 'them';
+    const k = `${cue}.${side}`;
+    if (!found.has(k)) found.set(k, { cue, side, p: { sector: String(e.params.sector ?? '') } });
+  }
+  if (m.tod === 'madrugada' && prev.tod !== 'madrugada') {
+    let hot: { id: string; heat: number } | null = null;
+    for (const id of Object.keys(m.sectors).sort()) {
+      const st = m.sectors[id];
+      if (st.owner !== viewer || st.occupiedUntilTurn >= m.turn || st.heat < OPERACAO_HEAT) continue;
+      if (!hot || st.heat > hot.heat) hot = { id, heat: st.heat };
+    }
+    if (hot) found.set('warn.all', { cue: 'warn', side: 'all', p: { sector: nameOf(hot.id) } });
+  }
+  if (!opNow && prev.tod !== m.tod && m.chronicle.some((e) => (e.kind === 'operacao' || e.kind === 'ocupacao') && e.turn === m.turn - 2)) {
+    found.set('aftermath.all', { cue: 'aftermath', side: 'all', p: {} });
+  }
+  const out: CampHeard[] = [];
+  for (const k of CAMP_ORDER) {
+    const h = found.get(k);
+    if (h) out.push(h);
+  }
+  return out.slice(0, CAMP_MAX);
+}
+
+/** Someone the radio can put on the air: a living hero's vulgo. */
+export interface CampVoice {
+  name: string;
+  g: 'm' | 'f';
+}
+
+/** The morro radio: seeded, and it doesn't repeat itself until a pool runs dry. One per campaign screen. */
+export class MorroRadio {
+  private rng: BanterRng;
+  private used = new Set<string>();
+
+  constructor(seed: number) {
+    this.rng = new BanterRng(seed);
+  }
+
+  /**
+   * Put one thing heard into words. Who says it is one of `voices` (never the hero it's about); with nobody left
+   * to speak, it's the morro (`who: ''`).
+   */
+  say(heard: CampHeard, voices: readonly CampVoice[]): Line | null {
+    const pool = `${heard.cue}.${heard.side}`;
+    const n = CAMP_RADIO[pool] ?? 0;
+    if (!n) return null;
+    let free: string[] = [];
+    for (let i = 1; i <= n; i++) if (!this.used.has(`radio.camp.${pool}.${i}`)) free.push(`radio.camp.${pool}.${i}`);
+    if (!free.length) {
+      for (let i = 1; i <= n; i++) this.used.delete(`radio.camp.${pool}.${i}`);
+      free = Array.from({ length: n }, (_, i) => `radio.camp.${pool}.${i + 1}`);
+    }
+    const key = this.rng.pick(free);
+    this.used.add(key);
+    const others = voices.filter((v) => v.name !== heard.p.name);
+    const who = others.length ? this.rng.pick(others).name : '';
+    return { who, key, p: { ...heard.p } };
+  }
+
+  /** Everything heard this turn, in order. */
+  lines(heard: readonly CampHeard[], voices: readonly CampVoice[]): Line[] {
+    const out: Line[] = [];
+    for (const h of heard) {
+      const l = this.say(h, voices);
+      if (l) out.push(l);
+    }
+    return out;
+  }
+}
+
+// ---------------------------------------------------------------- Caramelo (C6 · B9b)
+
+/** Caramelo's lines when he bolts from somebody you can't see (`banter.caramelo.<n>`). */
+export const CARAMELO_LINES = 3;
+/** At most one Caramelo warning this often (seconds). */
+export const CARAMELO_COOLDOWN = 22;
+/** How close (cells) a hidden soldier has to be for the dog's run to mean something. */
+export const CARAMELO_RANGE = 3.2;
+
+/** The dog as the render sees him: his mode and his cell. */
+export interface DogView {
+  mode: string;
+  cx: number;
+  cy: number;
+}
+/** An enemy soldier standing on the block, and whether your side sees them right now. */
+export interface Lurker {
+  cx: number;
+  cy: number;
+  seen: boolean;
+}
+
+/**
+ * Caramelo as intel (design bible §12.4): when the dog starts running and an enemy your side can't see is close to
+ * him, somebody on the radio notices. Read-only and cosmetic, with its own RNG; it never touches the battle.
+ * At most once every `CARAMELO_COOLDOWN` s, and never while the bonde is quiet after a death (`quiet`).
+ */
+export class CarameloWatch {
+  private rng: BanterRng;
+  private last = -Infinity;
+  private prevMode = '';
+  private n = 0;
+
+  constructor(seed: number) {
+    this.rng = new BanterRng(seed);
+  }
+
+  /** Call every frame. Returns a line and where the lurker is, on the frame the dog bolts from one. */
+  update(now: number, dog: DogView | null, lurkers: readonly Lurker[], quiet: boolean, voices: readonly CampVoice[] = []):
+    { line: Line; at: { cx: number; cy: number } } | null {
+    const was = this.prevMode;
+    this.prevMode = dog?.mode ?? '';
+    if (!dog || dog.mode !== 'flee' || was === 'flee') return null;
+    if (quiet || now - this.last < CARAMELO_COOLDOWN) return null;
+    let best: Lurker | null = null;
+    let bestD = CARAMELO_RANGE * CARAMELO_RANGE;
+    for (const l of lurkers) {
+      if (l.seen) continue;
+      const dx = l.cx - dog.cx;
+      const dy = l.cy - dog.cy;
+      const d = dx * dx + dy * dy;
+      if (d <= bestD) {
+        bestD = d;
+        best = l;
+      }
+    }
+    if (!best) return null;
+    this.last = now;
+    const key = `banter.caramelo.${1 + ((this.n + this.rng.int(CARAMELO_LINES)) % CARAMELO_LINES)}`;
+    this.n++;
+    const v = voices.length ? this.rng.pick(voices) : null;
+    return { line: { who: v?.name ?? '', key, p: {} }, at: { cx: best.cx, cy: best.cy } };
+  }
+}
+
 /** Every i18n key this module can produce, for the i18n completeness test. */
 export function allBanterKeys(): string[] {
   const keys: string[] = [];
@@ -343,5 +572,14 @@ export function allBanterKeys(): string[] {
   for (let i = 1; i <= RIPS; i++) keys.push(`resenha.rip.${i}`);
   for (let i = 1; i <= MOMS; i++) keys.push(`resenha.mom.${i}`);
   for (const a of ['chinelo', 'placa', 'reza', 'bala', 'lagartixa', 'abraco', 'apressado', 'pao', 'anjo']) keys.push(`award.${a}`, `award.${a}.r`);
+  keys.push(...campRadioKeys());
+  for (let i = 1; i <= CARAMELO_LINES; i++) keys.push(`banter.caramelo.${i}`);
+  return keys;
+}
+
+/** Every morro radio key (C6). */
+export function campRadioKeys(): string[] {
+  const keys: string[] = [];
+  for (const [pool, n] of Object.entries(CAMP_RADIO)) for (let i = 1; i <= n; i++) keys.push(`radio.camp.${pool}.${i}`);
   return keys;
 }
