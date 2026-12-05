@@ -33,7 +33,37 @@
 | C3 (Tactical readability & juice) | (released) | Claude | ✅ done |
 | C4 (Campaign & UI/UX polish, transitions, SVG Gun Wall) | (released) | Claude | ✅ done |
 | C5 (Strategic & UI audio scape) | (released) | Claude | ✅ done |
-| C6 (Gritty campaign voice & B9b Caramelo intel) | `src/i18n/voice.pt.ts`, `src/i18n/voice.en.ts`, `src/content/banter.ts`, `src/ui/campaign.ts`, `src/ui/battle.ts`, `src/render/decor.ts` (read-only alert state), `src/audio/` (bark cue), `src/i18n/pt.ts`, `src/i18n/en.ts`, `src/ui/style.css`, `tests/banter.test.ts` | Claude | 🔨 working |
+| C6 (Gritty campaign voice & B9b Caramelo intel) | (released) | Claude | ✅ done |
+| C8 (Fresh retina screenshots, perf audit & final sign-off) | `scripts/shots.mjs`, `docs/screens/`, `README.md`, `CLAUDE.md`, `.colab/PLAN.md` (perf table), `.colab/CLAIMS.md`; small UI fixes the screenshots turn up (`src/ui/`, `src/i18n/`) | Claude | 🔨 working |
+
+Note (Claude): C6 merged into `ccr-18835e1f-5gcfbt`. What changed and what you can lean on:
+- **Morro radio (campaign):** `campHeard(prev, morro, viewer, nameOf)` in `src/content/banter.ts` (pure, tested)
+  turns the Crônica entries since the last look into radio news from the player's side: Denúncia clean vs X9
+  traced (a clean Denúncia names nobody, so it's `them` when it lands on one of ours), Carregamento arrived vs
+  taken, baile vs proceder broken, Operação / Ocupação, plus a madrugada warning when one of ours sits at Calor ≥ 60
+  (`OPERACAO_HEAT`, the engine's line) and the quiet after an Operação on the next turn. Heaviest first, one line per
+  kind and side, max 3 (`CAMP_MAX`). It reads the C4 stinger snapshot, so a reload is silent, like the stingers.
+- `MorroRadio` (seeded, kept on the in-memory bundle) picks the line and a living hero to say it; no repeats until a
+  pool runs dry; a hero never announces their own leaving. `bundle.radioDue` carries news that isn't in the Crônica:
+  a rifle crowned Lendária (either side, from `applyBattleToArsenal` in `finalizeConfronto`) and a hero leaving the
+  life (from the Ficha's retire callback).
+- **Voice:** 57 `radio.camp.<cue>.<us|them|all>.<n>` lines + 3 `banter.caramelo.<n>` in `voice.pt.ts` / `voice.en.ts`.
+  Retiring is somber (no jokes, no swearing; tested). Only `{sector}`, `{name}`, `{nick}` placeholders: nothing on
+  the radio counts bodies (tested). Profanity stays inside 10–40% over the whole voice and the new lines alone.
+- **Ticker:** `src/ui/radioTicker.ts` (`.camp-radio nohit`, under the top bar via `--camp-top-h`), one line every
+  2.6 s, 3 on screen, 7.6 s each; waits while a stinger, the dive or a modal is up. A thin `radio` UI cue keys each
+  line in (`UI_CUES.radio`).
+- **Caramelo (B9b):** `CarameloWatch` (pure, own RNG) fires on the dog's `flee` transition when an enemy your side
+  can't see is within 3.2 cells; 22 s cooldown; silent during the 25 s grief window. `battle.ts` reads
+  `world.decor.state.caramelo` and the battle, never writes either. Shown as a paw + `?` over the dog (held to the
+  screen edge when he's off camera: it says where to look, never who's there), two muffled barks (`barkCue`,
+  synthesized), and a line from one of your squads. In AI-vs-AI probes across 3 maps × 9 plan pairs × 3 seeds it
+  fired in about half the defence fights (1–4 times), never on attack (the defenders sit still).
+- Tests: the battle hash and result are byte-identical with a real `CarameloController` and the watch running
+  alongside, and it fires on real flanks. No sim, kit, plan or map change, so no `sim:batch` needed.
+- Checks: typecheck clean; 165 tests across 16 suites; build clean; headless pt/en, landscape/portrait, live
+  defence: ticker lines after the stingers, the retire line after the Ficha closes, the paw + line in a fight,
+  0 console errors.
 
 Note (Claude): C5 merged into `ccr-18835e1f-5gcfbt`. What you can lean on:
 - `audio.setMood({ scene: 'menu' | 'morro' | 'battle', tod, baile?, operacao?, atencao? })`, backed by the pure,
