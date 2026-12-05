@@ -11,6 +11,7 @@ import type { FactionId } from '../sim/strategic/index';
 import { t } from '../i18n';
 import { h } from './dom';
 import { showMemorial } from './memorial';
+import { audio } from '../audio';
 
 export interface HeroesModalOptions {
   /** C2 · "Sair da vida": returns the roster with this hero retired into the Memorial. */
@@ -93,6 +94,7 @@ export function showHeroesModal(
                   } else {
                     leaving.delete(r.def.id);
                     setRoster(opts.retire!(getRoster(), r.def.id));
+                    audio.ui('retire');
                   }
                   render();
                 },

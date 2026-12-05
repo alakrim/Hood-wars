@@ -1,7 +1,7 @@
 import { AudioEngine } from './engine';
 
-export { shotCue, rojaoCue, squelchCue, gunFor, SILENCE } from './cues';
-export type { Cue, Gun, ShotView } from './cues';
+export { shotCue, rojaoCue, squelchCue, gunFor, SILENCE, moodMix, UI_CUES } from './cues';
+export type { Cue, Gun, ShotView, MoodView, MoodMix, SceneKind, UiKind } from './cues';
 
 /** The one audio engine. Nothing is created until `audio.unlock()` runs inside a tap. */
 export const audio = new AudioEngine();

@@ -144,7 +144,7 @@ npm run dev          # http://localhost:5173. Also served on your LAN: open it o
 
 | Command | What it does |
 |---|---|
-| `npm test` | Vitest (144 tests across 16 suites): sim rules, determinism, purity; mapgen; time of day; banter/Resenha/voice; persistent heroes & perks; strategic sim (Denúncia/Carregamento/Baile); Arsenal; IndexedDB storage; audio cues; AO/noise/humanoid; strategic renderer & dive; decor; Director Cam; tactical readability; UI polish (gun art, stingers, Auto-posicionar) |
+| `npm test` | Vitest (150 tests across 16 suites): sim rules, determinism, purity; mapgen; time of day; banter/Resenha/voice; persistent heroes & perks; strategic sim (Denúncia/Carregamento/Baile); Arsenal; IndexedDB storage; audio cues; AO/noise/humanoid; strategic renderer & dive; decor; Director Cam; tactical readability; UI polish (gun art, stingers, Auto-posicionar) |
 | `npm run sim:batch -- 20` | **Balance harness:** every AI attack plan vs every defense plan. Add `--map all` and/or `--tod all` |
 | `npm run typecheck` | Typechecks the app, then the sim **without DOM types** (the rules can never touch rendering) |
 | `npm run shots` | Headless screenshots of every screen (`menu`, `morro`, `arsenal`, deploy, slice, closeup, battle) at both graphics levels + draw calls |
@@ -182,7 +182,8 @@ src/render/    three.js (single shared WebGLRenderer)
   timeOfDay.ts Tarde / Noite / Madrugada / Manhã; decor.ts the morro's life; scars.ts the campaign's
                murals and ambushed kombi; directorCam.ts
   units.ts     instanced humanoids posed in the vertex shader; fx.ts tracers, sparks, smoke, debris
-src/audio/     Web Audio, no files: cues.ts (pure) + engine.ts (synthesis, hillside echo, baile)
+src/audio/     Web Audio, no files: cues.ts (pure) + engine.ts (synthesis, hillside echo, baile; menu/morro moods
+               by time of day, far helicopter and siren, UI foley)
 src/ui/        app, campaign (Um Morro), arsenal (Gun Wall) + weaponSvg (gun art drawn as inline SVG), stinger
                (campaign title cards), heroesModal, memorial, storage (IndexedDB), deploy (Auto-posicionar),
                battle HUD + radio + desktop keys, push, results, Resenha
