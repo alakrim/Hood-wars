@@ -346,7 +346,10 @@ export class BattleScreen {
     const safeTop = chips.length ? Math.max(...chips.map((c) => c.y1)) + 4 : 0;
     // The radio's lines, one by one (they're as wide as their text), so labels don't slide under the chatter.
     const radio = [...this.radio.children].filter((el) => (el as HTMLElement).style.opacity !== '0').map(r);
-    const obstacles = [r(this.callsEl), r(this.momsEl), r(this.root.querySelector('.slicer')), r(this.refaceBox), ...radio]
+    // The desktop key hints (C4) until they fade out: a label under them reads as garbage.
+    const kbd = this.root.querySelector('.kbd-hints');
+    const kbdOn = kbd && getComputedStyle(kbd).opacity !== '0' ? r(kbd) : null;
+    const obstacles = [r(this.callsEl), r(this.momsEl), r(this.root.querySelector('.slicer')), r(this.refaceBox), kbdOn, ...radio]
       .filter((x): x is Rect => !!x)
       .map((o) => ({ x0: o.x0 - 4, y0: o.y0 - 4, x1: o.x1 + 4, y1: o.y1 + 4 }));
     this.labels.setSafe(safeTop, window.innerHeight - 4, obstacles);

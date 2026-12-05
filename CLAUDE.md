@@ -9,9 +9,9 @@ The tone is heavy and realistic. The game is **Carioca Brazilian Portuguese firs
 - **Design bible:** `docs/GAME_DESIGN.md` (v0.4). Decisions so far are in §17. Read the relevant section before
   designing anything new.
 - **Run guide and code map:** `README.md`.
-- **Status:** M0 · *Uma Laje*, **Phase A · Glow-up**, and **Phase B · M1 *Um Morro*** are playable and green
-  (built with Gemini leading and Claude co-building through `COLLAB.md`; history in `.colab/`). Next is **M2 · Guerra**
-  (and optional B10b specialist kits).
+- **Status:** M0 · *Uma Laje*, **Phase A · Glow-up**, **Phase B · M1 *Um Morro*** and **Phase C · AA–AAA polish**
+  (C1–C6 + C8 sign-off) are playable and green (built with Gemini leading and Claude co-building through
+  `COLLAB.md`; history in `.colab/`). Next is **M2 · Guerra** (and the optional C7 / B10b specialist kits).
 
 ## Commands
 
@@ -19,10 +19,11 @@ The tone is heavy and realistic. The game is **Carioca Brazilian Portuguese firs
 |---|---|
 | `npm install` | Deps (Node 20+; developed on 22) |
 | `npm run dev` | Vite dev server on :5173 (`--host`, so phones on the LAN can open it) |
-| `npm test` | Vitest: 165 tests across 16 suites (sim, heroes, strategic, bridge, arsenal, storage, banter, render, readability, polish, audio) |
+| `npm test` | Vitest: 166 tests across 16 suites (sim, heroes, strategic, bridge, arsenal, storage, banter, render, readability, polish, audio) |
 | `npm run typecheck` | App tsconfig, then `tsconfig.sim.json`, which has **no DOM lib** |
 | `npm run sim:batch -- 20` | Balance harness: 3 AI attack plans × 3 defense plans × N seeds (~40 ms/battle). `--map all`, `--tod all` |
 | `npm run shots` | Headless screenshots of every screen (incl. `morro`, `arsenal`) at both tiers into `shots/`, with draw calls |
+| `npm run shots -- --docs` | The README gallery: 10 retina (844×390 @2×) JPEGs at `q=high` into `docs/screens/` (`--fight=N` picks the Resenha's night) |
 | `npm run build` | Typecheck + production build + PWA assets to `dist/` |
 
 Before committing: `npm run typecheck && npm test`. If you touched kits, combat numbers, the map or plans, also run
@@ -183,7 +184,7 @@ phone-landscape viewport like 844×390 (`locale: 'pt-BR'` to see Carioca).
   - B7 full M1 Campaign UI (`UM MORRO`, Arsenal Gun Wall, Hero Ficha + perk picker, Crônica, live tactical dives);
   - B10a all 11 hero perks wired into tactical `Battle`;
   - B11 offline PWA (`manifest.webmanifest`, `sw.js`, `icon.svg`) + M1 `docs/screens/` & docs.
-- **Phase C · AA–AAA polish (C1–C6 so far):** C1 diorama morro; C2 bridge & consequences; C3 tactical readability
+- **Phase C · AA–AAA polish (C1–C6 + C8):** C1 diorama morro; C2 bridge & consequences; C3 tactical readability
   (label declutter, bleed rings, callouts, shake, Ponto ring, murals + kombi); C4 menus & campaign UX (SVG Gun Wall,
   Atenção/Dono meters, route legend, Calor bar, stingers, Auto-posicionar, bracket deploy tiles, first-time hints,
   keyboard: Space/1·2·3/D/Esc + global Escape for modals, portrait bottom sheet); C5 audio scape (ambience that
@@ -192,14 +193,19 @@ phone-landscape viewport like 844×390 (`locale: 'pt-BR'` to see Carioca).
   ticker after each turn: Denúncia clean vs X9 traced, Carregamento arrived vs taken, baile vs proceder broken, the
   madrugada warning, Operação/Ocupação and the quiet after, a rifle crowned Lendária, a somber line when a hero
   leaves the life) and B9b Caramelo intel (when the dog bolts near an enemy you can't see: a paw `?` held on screen,
-  two muffled barks, a radio line; 22 s cooldown, silent in grief, battle hash untouched).
-- **Checks:** 165 tests green across 16 suites, `typecheck` (app + sim) clean, Vite build clean, headless Chromium E2E +
-  PWA verified with 0 errors.
+  two muffled barks, a radio line; 22 s cooldown, silent in grief, battle hash untouched); C8 sign-off (fresh retina
+  gallery incl. `heroes.jpg` + `memorial.jpg`; a captured hero no longer posts or gets joked about in the Resenha;
+  desktop key hints fade after 12 s and labels steer clear of them; the service worker precaches the hashed bundle
+  and fonts, so one visit is enough to play offline).
+- **Checks:** 166 tests green across 16 suites, `typecheck` (app + sim) clean, Vite build clean, the 36-cell
+  `sim:batch` matrix identical to the baseline above. Production build at `q=high` (C8 audit): menu 32 scene draws,
+  morro 13, deploy 31, battle 30; service worker `activated`, offline reload boots, 0 console errors, 0 failed
+  requests.
 
 **Known gaps**
 
 - **Not tested on a real phone:** real-device FPS and audio mix remain unmeasured. Run `?perf=1` and listen.
 - **The Carioca voice** (`src/i18n/voice.pt.ts`) needs a native review.
 - **Portrait** works (campaign panel is a bottom sheet since C4) but stays landscape-first by design.
-- **Optional remaining M1 item:** B10b (Lajeiro & Granadeiro specialist kits) and ammo counters.
+- **Optional remaining M1 item:** C7 / B10b (Lajeiro & Granadeiro specialist kits) and ammo counters.
 - **Next milestone — M2 · Guerra:** server-authoritative multiplayer, Hora do Baque window, real push notifications.

@@ -131,6 +131,30 @@ describe('the Resenha', () => {
     }
   });
 
+  it('never has a captured hero post, reply or get an award (their phone is off)', () => {
+    let checked = 0;
+    for (const seed of [2, 3, 4, 5, 6, 8, 9, 10, 11, 12]) {
+      const b = battle(seed);
+      const r = b.runToEnd();
+      for (const side of ['atk', 'def'] as const) {
+        const mine = r.heroes.filter((x) => x.side === side);
+        if (!mine.length || mine.some((x) => x.fate === 'morto')) continue;
+        // Take the first hero, whatever happened to them.
+        const gone = mine[0];
+        const taken: BattleResult = { ...r, heroes: r.heroes.map((x) => (x === gone ? { ...x, fate: 'capturado' as const } : x)) };
+        const vulgo = heroes[gone.heroId].vulgo;
+        const msgs = resenha(input(b, taken, side, seed));
+        expect(msgs.map((m) => m.key)).toContain('resenha.captured');
+        for (const m of msgs) {
+          expect(m.who, m.key).not.toBe(vulgo);
+          if (m.key.startsWith('award.') && !m.key.endsWith('.r')) expect(m.p.name, m.key).not.toBe(vulgo);
+        }
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(3);
+  });
+
   it('is the same thread for the same seed', () => {
     const b = battle(4);
     const r = b.runToEnd();
