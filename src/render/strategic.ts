@@ -472,6 +472,11 @@ function glowTexture(size = 64): THREE.DataTexture {
   return tex;
 }
 
+/** Map overlay modes for the strategic morro (Age of Civilizations-style choropleth). */
+export type StrategicMapMode = 'political' | 'heat' | 'community' | 'economy';
+
+const MAX_SECS = 12;
+
 interface MorroUniforms {
   uTime: { value: number };
   /** Lit windows (the preset's `windowsLit`). */
@@ -480,32 +485,203 @@ interface MorroUniforms {
   uNight: { value: number };
   /** Marching dashes on the order arcs (slowed by "reduzir flashes"). */
   uDash: { value: number };
+  /** Calm mode ("reduzir flashes"): 1 stops frontline border pulse. */
+  uCalm: { value: number };
+  /** 1.0 on political map, stronger on data overlays (heat / community / economy). */
+  uModeMix: { value: number };
+  /** 12 sector XZ centres for contiguous Voronoi province painting & borders (0 extra draw calls). */
+  uSecPos: { value: THREE.Vector2[] };
+  /** Linear RGB fill colour for each province under the active map mode. */
+  uSecCol: { value: THREE.Vector3[] };
+  /** 0 neutral, 1 bonde, 2 firma, 3 occupied. */
+  uSecOwner: { value: number[] };
+  /** 0 normal, 1 reachable friendly move, 2 reachable attack/ambush, 3 selected. */
+  uSecHL: { value: number[] };
+}
+
+function makeMorroUniforms(): MorroUniforms {
+  return {
+    uTime: { value: 0 },
+    uLit: { value: 1 },
+    uNight: { value: 1 },
+    uDash: { value: 0 },
+    uCalm: { value: 0 },
+    uModeMix: { value: 1 },
+    uSecPos: { value: Array.from({ length: MAX_SECS }, () => new THREE.Vector2(999, 999)) },
+    uSecCol: { value: Array.from({ length: MAX_SECS }, () => new THREE.Vector3(0.3, 0.28, 0.25)) },
+    uSecOwner: { value: new Array<number>(MAX_SECS).fill(0) },
+    uSecHL: { value: new Array<number>(MAX_SECS).fill(0) },
+  };
+}
+
+/** Shared GLSL Voronoi evaluator: paints contiguous provinces + crisp faction/frontline/selection borders. */
+const PROVINCE_GLSL = /* glsl */ `
+uniform vec2 uSecPos[12];
+uniform vec3 uSecCol[12];
+uniform float uSecOwner[12];
+uniform float uSecHL[12];
+uniform float uModeMix;
+uniform float uCalm;
+
+void evalProvince(
+  vec2 p,
+  float time,
+  out vec3 fillCol,
+  out float fillA,
+  out vec3 borderCol,
+  out float borderA,
+  out float mask
+) {
+  // Subtle organic ridge warp so borders wind naturally across the hillside instead of straight lines.
+  vec2 wp = p + vec2(sin(p.y * 0.72 + p.x * 0.34), cos(p.x * 0.68 - p.y * 0.36)) * 0.26;
+  float d1 = 1e6;
+  float d2 = 1e6;
+  vec3 c1 = vec3(0.25);
+  float o1 = 0.0;
+  float o2 = 0.0;
+  float h1 = 0.0;
+  float h2 = 0.0;
+  for (int i = 0; i < 12; i++) {
+    vec2 diff = wp - uSecPos[i];
+    // Slightly compress Z distance so horizontal neighbour terraces meet cleanly.
+    diff.y *= 1.06;
+    float d = length(diff);
+    if (d < d1) {
+      d2 = d1; o2 = o1; h2 = h1;
+      d1 = d; c1 = uSecCol[i]; o1 = uSecOwner[i]; h1 = uSecHL[i];
+    } else if (d < d2) {
+      d2 = d; o2 = uSecOwner[i]; h2 = uSecHL[i];
+    }
+  }
+  mask = (1.0 - smoothstep(2.55, 3.65, d1)) * smoothstep(10.8, 9.0, p.y) * smoothstep(-10.5, -8.6, p.y);
+  fillCol = c1;
+  bool owned1 = o1 > 0.5;
+  bool occ1 = o1 > 2.5;
+  bool isData = uModeMix > 1.15;
+  float baseFill = isData ? 0.56 : (owned1 ? 0.38 : 0.14);
+  if (h1 > 2.5) baseFill = max(baseFill, 0.48);
+  else if (h1 > 0.5) baseFill = max(baseFill, 0.34);
+  if (occ1) {
+    float stripe = step(0.54, fract((p.x + p.y) * 1.65));
+    fillCol = mix(fillCol * 0.55, vec3(0.75, 0.12, 0.1), stripe * 0.65);
+    baseFill = max(baseFill, 0.44);
+  }
+  fillA = baseFill * mask;
+
+  // Inner province borders + outer hillside perimeter rim for owned / highlighted provinces.
+  float gap = d2 - d1;
+  float aa = max(0.035, fwidth(gap) * 1.15);
+  bool diffOwner = abs(o1 - o2) > 0.25;
+  bool frontline = o1 > 0.5 && o1 < 2.5 && o2 > 0.5 && o2 < 2.5 && diffOwner;
+  float anyHL = max(h1, h2);
+  float bw = (frontline || h1 > 2.5 || h2 > 2.5) ? 0.30 : (diffOwner || anyHL > 0.5) ? 0.22 : 0.10;
+  float inner = 1.0 - smoothstep(bw - aa, bw + aa, gap);
+  float outerW = (h1 > 2.5) ? 0.32 : (owned1 || h1 > 0.5) ? 0.22 : 0.0;
+  float outer = outerW > 0.0
+    ? smoothstep(2.45 - outerW, 2.45, d1) * (1.0 - smoothstep(2.62, 2.62 + outerW * 0.9, d1))
+      * smoothstep(10.8, 9.2, p.y) * smoothstep(-10.5, -8.8, p.y)
+    : 0.0;
+
+  float pulse = mix(0.84 + 0.16 * sin(time * 3.2), 1.0, uCalm);
+  vec3 bCol = mix(c1 * 1.35 + vec3(0.08), vec3(0.14, 0.13, 0.12), diffOwner ? 0.0 : 0.68);
+  float bAlpha = diffOwner ? 0.88 : 0.42;
+  if (frontline) {
+    bCol = mix(vec3(0.95, 0.32, 0.16), vec3(1.0, 0.78, 0.28), 0.35 * pulse);
+    bAlpha = 0.96 * pulse;
+  }
+  if (h1 > 2.5) {
+    bCol = vec3(1.0, 0.82, 0.32);
+    bAlpha = 0.98;
+  } else if (h1 > 1.5) {
+    bCol = vec3(1.0, 0.44, 0.24);
+    bAlpha = 0.92 * pulse;
+  } else if (h1 > 0.5) {
+    bCol = vec3(0.38, 0.82, 1.0);
+    bAlpha = 0.88 * pulse;
+  }
+  // Outer rim inherits this province's colour directly.
+  borderCol = bCol;
+  borderA = max(inner * bAlpha * mask, outer * (h1 > 0.5 ? 0.92 : 0.72));
+}
+`;
+
+/** Patched terrain Lambert material: paints contiguous Voronoi province tints and crisp glowing borders (0 extra draws). */
+function terrainMaterial(u: MorroUniforms): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = u.uTime;
+    sh.uniforms.uNight = u.uNight;
+    sh.uniforms.uCalm = u.uCalm;
+    sh.uniforms.uModeMix = u.uModeMix;
+    sh.uniforms.uSecPos = u.uSecPos;
+    sh.uniforms.uSecCol = u.uSecCol;
+    sh.uniforms.uSecOwner = u.uSecOwner;
+    sh.uniforms.uSecHL = u.uSecHL;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTWPos;\nvarying vec3 vTWNor;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vTWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vTWNor = normalize(mat3(modelMatrix) * objectNormal);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float uTime;
+uniform float uNight;
+varying vec3 vTWPos;
+varying vec3 vTWNor;
+vec3 tBorderGlow = vec3(0.0);
+${PROVINCE_GLSL}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  // Keep vertical retaining walls subtle so elevation terraces still pop, paint flat/sloped ground boldly.
+  float slope = smoothstep(0.25, 0.82, vTWNor.y);
+  vec3 fCol, bCol;
+  float fA, bA, msk;
+  evalProvince(vTWPos.xz, uTime, fCol, fA, bCol, bA, msk);
+  diffuseColor.rgb = mix(diffuseColor.rgb, fCol, fA * (0.45 + 0.55 * slope));
+  diffuseColor.rgb = mix(diffuseColor.rgb, bCol, bA * (0.65 + 0.35 * slope));
+  // Subtle emissive lift so borders stay crystal clear at Noite / Madrugada without washing out the scene.
+  float glowK = mix(0.22, 0.55, uNight);
+  tBorderGlow = bCol * bA * glowK + fCol * fA * (uNight * 0.11);
+}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += tBorderGlow;`);
+  };
+  mat.customProgramCacheKey = () => 'vulgo-morro-terrain-aoc-v1';
+  return mat;
 }
 
 /**
  * Favela facades on instanced boxes, drawn in the shader from the box's own size: a concrete slab line at every floor
  * (13 cm of box per floor, ~3 m), windows on a grid, a share of them lit by the time of day, a few blue TVs. The roof
- * is a bare laje with a lighter parapet lip (or fibre-cement, or telha). Far away the windows melt into an average
- * glow instead of shimmering. Boxes under 0.17 tall are market stalls: no windows, the roof is the tarp.
+ * is a bare laje with a lighter parapet lip (or fibre-cement, or telha), gently tinted by its AoC province map mode.
  */
 function facadeMaterial(u: MorroUniforms): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uLit = u.uLit;
     sh.uniforms.uTime = u.uTime;
+    sh.uniforms.uCalm = u.uCalm;
+    sh.uniforms.uModeMix = u.uModeMix;
+    sh.uniforms.uSecPos = u.uSecPos;
+    sh.uniforms.uSecCol = u.uSecCol;
+    sh.uniforms.uSecOwner = u.uSecOwner;
+    sh.uniforms.uSecHL = u.uSecHL;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 varying vec3 vFLocal;
 varying vec3 vFNor;
 varying vec3 vFSize;
+varying vec2 vFWXZ;
 varying float vFId;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
 vFSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
 vFId = float(gl_InstanceID);
+vFWXZ = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xz;
 #else
 vFSize = vec3(1.0);
 vFId = 0.0;
+vFWXZ = (modelMatrix * vec4(position, 1.0)).xz;
 #endif
 vFLocal = position * vFSize + vec3(0.0, 0.5 * vFSize.y, 0.0);
 vFNor = normal;`);
@@ -516,8 +692,10 @@ uniform float uTime;
 varying vec3 vFLocal;
 varying vec3 vFNor;
 varying vec3 vFSize;
+varying vec2 vFWXZ;
 varying float vFId;
 vec3 fLit = vec3(0.0);
+${PROVINCE_GLSL}
 float fHash(vec3 p3) {
   p3 = fract(p3 * 0.1031);
   p3 += dot(p3, p3.zyx + 31.32);
@@ -536,7 +714,15 @@ float fHash(vec3 p3) {
     if (r > 0.92) roof = vec3(0.26, 0.085, 0.045);
     else if (r > 0.84) roof = vec3(0.13, 0.148, 0.16);
     roof *= 1.0 + 0.75 * lip;
+    // AoC territory wash across favela lajes so faction domains read unmistakably from overview.
+    vec3 fCol, bCol;
+    float fA, bA, msk;
+    evalProvince(vFWXZ, uTime, fCol, fA, bCol, bA, msk);
+    float roofTint = uModeMix > 1.15 ? 0.78 : 0.52;
+    roof = mix(roof, fCol * (0.72 + 0.35 * lip), fA * roofTint);
+    roof = mix(roof, bCol, bA * 0.65);
     diffuseColor.rgb = mix(roof, diffuseColor.rgb, stall);
+    fLit = bCol * bA * (0.14 + 0.25 * uLit) + fCol * fA * (uModeMix > 1.15 ? 0.12 : 0.04);
   } else if (vFNor.y < -0.5) {
     diffuseColor.rgb *= 0.2;
   } else if (stall < 0.5) {
@@ -573,7 +759,7 @@ float fHash(vec3 p3) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += fLit * (0.45 + 1.8 * uLit);`);
   };
-  mat.customProgramCacheKey = () => 'vulgo-morro-facade-v1';
+  mat.customProgramCacheKey = () => 'vulgo-morro-facade-aoc-v2';
   return mat;
 }
 
@@ -763,7 +949,7 @@ function canopyGeometry(): THREE.BufferGeometry {
     col.push(k, k, k);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  return geo.toNonIndexed();
+  return geo.index ? geo.toNonIndexed() : geo;
 }
 
 function tankGeometry(): THREE.BufferGeometry {
@@ -838,8 +1024,9 @@ export class StrategicView {
 
   private sectorCenters: THREE.Vector3[] = [];
   private sectorIndexById = new Map<string, number>();
-  private uniforms: MorroUniforms = { uTime: { value: 0 }, uLit: { value: 1 }, uNight: { value: 1 }, uDash: { value: 0 } };
+  private uniforms: MorroUniforms = makeMorroUniforms();
   private glowTex: THREE.DataTexture;
+  private terrainMesh: THREE.Mesh;
   private terraceMesh: THREE.InstancedMesh;
   private housesMesh: THREE.InstancedMesh;
   private tanksMesh: THREE.InstancedMesh;
@@ -862,7 +1049,12 @@ export class StrategicView {
   private kiteOwner: Array<FactionId | null> = [];
   private sectorOwner: Array<FactionId | null> = [];
   private sectorHeat: number[] = [];
+  private sectorComunidade: number[] = [];
   private sectorOccupied: boolean[] = [];
+  private _mapMode: StrategicMapMode = 'political';
+  private viewerFaction: FactionId | null = null;
+  private moveTargets = new Set<string>();
+  private attackTargets = new Set<string>();
   private bailes: number[] = [];
   private kombis: KombiSlot[] = [];
   private selectedSectorId: string | null = null;
@@ -882,21 +1074,26 @@ export class StrategicView {
     const rnd = visRng(701);
 
     graph.sectors.forEach((s, i) => {
-      this.sectorCenters.push(sectorWorldPos(s));
+      const c = sectorWorldPos(s);
+      this.sectorCenters.push(c);
       this.sectorIndexById.set(s.id, i);
       this.kiteOwner.push(s.startOwner);
       this.sectorOwner.push(s.startOwner);
       this.sectorHeat.push(10);
+      this.sectorComunidade.push(58);
       this.sectorOccupied.push(false);
+      if (i < MAX_SECS) this.uniforms.uSecPos.value[i].set(c.x, c.z);
     });
     this.ground = new MorroGround(this.sectorCenters);
     this.glowTex = glowTexture();
 
-    // 1. The hill, the asfalto, the horizon and every static prop (one mesh)
+    // 1. The hill, the asfalto, the horizon and every static prop (one mesh, AoC Voronoi province border shader)
     const lampPoints: Array<{ p: THREE.Vector3; size: number; color: THREE.Color; night: number }> = [];
-    const terrain = new THREE.Mesh(this.buildTerrain(rnd, lampPoints), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const terrain = new THREE.Mesh(this.buildTerrain(rnd, lampPoints), terrainMaterial(this.uniforms));
     terrain.receiveShadow = true;
+    this.terrainMesh = terrain;
     this.group.add(terrain);
+    this.refreshProvinceUniforms();
 
     // 2. The plazas: one hex slab per sector, the raycast pick target
     this.terraceMesh = new THREE.InstancedMesh(padGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), graph.sectors.length);
@@ -1552,12 +1749,92 @@ export class StrategicView {
     this.linkMesh.geometry = geo;
   }
 
-  /** Sync visual ownership, Heat, Ocupação, Puxadinho height, selection, convoys, bailes and queued order arcs. */
+  /** Active Age-of-Civilizations map overlay mode. */
+  get mapMode(): StrategicMapMode {
+    return this._mapMode;
+  }
+
+  setMapMode(mode: StrategicMapMode): void {
+    if (this._mapMode === mode) return;
+    this._mapMode = mode;
+    this.refreshProvinceUniforms();
+  }
+
+  /** Recompute per-province shader colours, ownership ids and highlight states (0 draw calls). */
+  private refreshProvinceUniforms(): void {
+    const mode = this._mapMode;
+    this.uniforms.uModeMix.value = mode === 'political' ? 1.0 : 1.38;
+    const cols = this.uniforms.uSecCol.value;
+    const owners = this.uniforms.uSecOwner.value;
+    const hls = this.uniforms.uSecHL.value;
+    const c = this.tmpColor;
+    for (let i = 0; i < MAX_SECS; i++) {
+      const def = this.graph.sectors[i];
+      if (!def) {
+        this.uniforms.uSecPos.value[i].set(999, 999);
+        owners[i] = 0;
+        hls[i] = 0;
+        continue;
+      }
+      const owner = this.sectorOwner[i];
+      const occ = this.sectorOccupied[i];
+      owners[i] = occ ? 3 : owner === 'bonde' ? 1 : owner === 'firma' ? 2 : 0;
+      hls[i] = def.id === this.selectedSectorId
+        ? 3
+        : this.attackTargets.has(def.id)
+          ? 2
+          : this.moveTargets.has(def.id)
+            ? 1
+            : 0;
+      if (mode === 'political') {
+        if (occ) c.set('#a82e2b');
+        else if (owner === 'bonde') c.set('#e06834');
+        else if (owner === 'firma') c.set('#358fd6');
+        else c.set('#8f887a');
+      } else if (mode === 'heat') {
+        const h = this.sectorHeat[i];
+        if (occ || h >= 90) c.set('#d92b24');
+        else if (h >= 60) c.set('#f06424');
+        else if (h >= 30) c.set('#e8b238');
+        else c.set('#2e8c57');
+      } else if (mode === 'community') {
+        const known = !this.viewerFaction || owner === this.viewerFaction || owner === null;
+        if (!known) {
+          c.set('#4c525f');
+        } else {
+          const com = this.sectorComunidade[i];
+          if (com >= 70) c.set('#2ea866');
+          else if (com >= 50) c.set('#cfa93c');
+          else if (com >= 25) c.set('#e06c28');
+          else c.set('#c92d2d');
+        }
+      } else {
+        // economy: base cash yield scaled against the highest-earning hubs (Bocas / Feira / Quadra / Topo)
+        const k = clamp01(def.yieldCash / 45);
+        c.set('#39404b').lerp(new THREE.Color('#d49a2a'), Math.min(1, k * 1.15));
+        if (def.bocaPrincipal) c.set('#f5b83d');
+      }
+      cols[i].set(c.r, c.g, c.b);
+    }
+  }
+
+  /** Sync visual ownership, Heat, Ocupação, Puxadinho height, selection, map mode, reachable targets, convoys, bailes and queued order arcs. */
   sync(
     state: MorroState,
-    opts: { viewer?: FactionId | null; selectedSectorId?: string | null; orders?: readonly StrategicOrder[] } = {},
+    opts: {
+      viewer?: FactionId | null;
+      selectedSectorId?: string | null;
+      orders?: readonly StrategicOrder[];
+      mapMode?: StrategicMapMode;
+      moveTargets?: ReadonlySet<string>;
+      attackTargets?: ReadonlySet<string>;
+    } = {},
   ): void {
     this.selectedSectorId = opts.selectedSectorId ?? null;
+    this.viewerFaction = opts.viewer ?? null;
+    if (opts.mapMode) this._mapMode = opts.mapMode;
+    this.moveTargets = opts.moveTargets ? new Set(opts.moveTargets) : new Set();
+    this.attackTargets = opts.attackTargets ? new Set(opts.attackTargets) : new Set();
     const puxadinhos: number[] = [];
     this.bailes = [];
 
@@ -1566,6 +1843,7 @@ export class StrategicView {
       const occupied = st.occupiedUntilTurn >= state.turn;
       this.sectorOccupied[i] = occupied;
       this.sectorHeat[i] = st.heat;
+      this.sectorComunidade[i] = st.comunidade;
       this.sectorOwner[i] = st.owner;
       this.kiteOwner[i] = occupied ? null : st.owner;
       puxadinhos.push(st.puxadinho);
@@ -1574,6 +1852,7 @@ export class StrategicView {
     });
     if (this.terraceMesh.instanceColor) this.terraceMesh.instanceColor.needsUpdate = true;
 
+    this.refreshProvinceUniforms();
     this.updateHouseMatrices(puxadinhos);
     this.rebuildLinks(opts.viewer ?? null, state);
     this.syncConvoys(state, opts.viewer ?? null);
@@ -1713,6 +1992,7 @@ export class StrategicView {
   update(t: number, calm = false): void {
     this.calm = calm;
     this.uniforms.uTime.value = t;
+    this.uniforms.uCalm.value = calm ? 1 : 0;
     this.uniforms.uDash.value = t * (calm ? 0.35 : 1);
     this.animateKites(t);
     this.animateTerritory(t);
@@ -1911,12 +2191,28 @@ export class StrategicView {
     if (this.ringsMesh.instanceColor) this.ringsMesh.instanceColor.needsUpdate = true;
   }
 
-  /** Raycast screen NDC (-1..1) onto the 12 sector plazas. Returns sector id or null. */
+  /** Raycast screen NDC (-1..1) onto the 12 sector plazas, falling back to full-province terrain picking. */
   pickSector(ndcX: number, ndcY: number, camera: THREE.Camera): string | null {
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
     const hits = this.raycaster.intersectObject(this.terraceMesh, false);
-    if (hits.length === 0 || hits[0].instanceId === undefined) return null;
-    return this.graph.sectors[hits[0].instanceId]?.id ?? null;
+    if (hits.length > 0 && hits[0].instanceId !== undefined) {
+      return this.graph.sectors[hits[0].instanceId]?.id ?? null;
+    }
+    const thits = this.raycaster.intersectObject(this.terrainMesh, false);
+    if (thits.length === 0) return null;
+    const pt = thits[0].point;
+    if (pt.z > 10.6 || pt.z < -10.4) return null;
+    let best = -1;
+    let bestD = 3.25;
+    for (let i = 0; i < this.sectorCenters.length; i++) {
+      const c = this.sectorCenters[i];
+      const d = Math.hypot(pt.x - c.x, (pt.z - c.z) * 1.06);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best >= 0 ? (this.graph.sectors[best]?.id ?? null) : null;
   }
 
   /** World center of a sector by id (for camera dive or DOM label projection). */

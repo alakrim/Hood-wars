@@ -55,6 +55,8 @@ export interface World {
   readonly ponto: { readonly colorHex: number; readonly strength: number; readonly state: PontoState };
   /** @param calm "reduzir flashes": no pulsing or blinking. */
   update(t: number, calm?: boolean): void;
+  /** Free GPU geometries, materials and textures when switching tactical blocks on the shared renderer. */
+  dispose(): void;
 }
 
 export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
@@ -357,7 +359,7 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   }
 
   // ---- decor (Gemini's from A1 on): gato wiring and rebar today; signs, laundry, pixação, Caramelo next
-  const decor = buildDecor({ grid: g, coords, quality, rnd, roofCorners, lampHeads, rebar, materials: mats });
+  const decor = buildDecor({ grid: g, coords, quality, rnd, roofCorners, lampHeads, rebar, materials: mats, heightAt });
   group.add(decor.group);
   const view: DecorView = { phase: 'deploy', tod: 'noite', battle: null, owner: 'def' };
   const scars = buildScars({
@@ -439,9 +441,22 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   group.add(barricadeGroup);
   const fires: THREE.Sprite[] = [];
   const fireSpots: THREE.Vector3[] = [];
+  const disposeBarricades = () => {
+    for (const ch of barricadeGroup.children) {
+      const m = ch as THREE.Mesh | THREE.Sprite;
+      if ((m as THREE.Mesh).geometry && !(ch as THREE.Sprite).isSprite) (m as THREE.Mesh).geometry.dispose();
+      if ((m as THREE.InstancedMesh).isInstancedMesh) (m as THREE.InstancedMesh).dispose();
+      const mat = m.material;
+      if (mat && mat !== mats.tire) {
+        if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
+        else mat.dispose();
+      }
+    }
+    barricadeGroup.clear();
+  };
   const setBarricades = (cells: number[]) => {
     fireSpots.length = 0;
-    barricadeGroup.clear();
+    disposeBarricades();
     fires.length = 0;
     if (!cells.length) return;
     const tire = new THREE.TorusGeometry(0.17, 0.08, 6, 12);
@@ -505,9 +520,32 @@ export function buildWorld(g: Grid, quality: 'low' | 'high'): World {
   };
   const setView = (v: Partial<DecorView>) => Object.assign(view, v);
 
+  const dispose = () => {
+    const geos = new Set<THREE.BufferGeometry>();
+    const mset = new Set<THREE.Material>();
+    const texs = new Set<THREE.Texture>([mats.surface, glowTex]);
+    group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry && !(o as THREE.Sprite).isSprite) geos.add(m.geometry);
+      if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+      const mat = m.material;
+      if (mat) {
+        const list = Array.isArray(mat) ? mat : [mat];
+        for (const x of list) {
+          mset.add(x);
+          const map = (x as THREE.MeshBasicMaterial).map;
+          if (map) texs.add(map);
+        }
+      }
+    });
+    geos.forEach((geo) => geo.dispose());
+    mset.forEach((mat) => mat.dispose());
+    texs.forEach((tex) => tex.dispose());
+  };
+
   const timings = { surfaceMs: mats.surfaceMs, bakeMs };
   return {
-    group, coords, tiles, clip, maxLevel, materials: mats, decor, timings, setBarricades, lampLights, setLights, setView, update,
+    group, coords, tiles, clip, maxLevel, materials: mats, decor, timings, setBarricades, lampLights, setLights, setView, update, dispose,
     heightAt, fireSpots: () => fireSpots, scars,
     ponto: {
       get colorHex() { return pontoRing ? pontoRing.color.getHex() : 0; },

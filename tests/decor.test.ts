@@ -193,4 +193,36 @@ describe('A10 decor', () => {
     expect(SIGNS.length).toBeGreaterThanOrEqual(8);
     expect(PIXACAO_TAGS.length).toBeGreaterThanOrEqual(4);
   });
+
+  it('keeps merged decor-props vertices tight inside layout vertical bounds on every block', () => {
+    const clip = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000)];
+    const materials = makeMaterials(clip, 'low');
+    for (const mapId of MAP_ORDER) {
+      const g = buildGrid(MAPS[mapId]);
+      const decor = buildDecor({
+        grid: g,
+        coords: new Coords(g),
+        quality: 'low',
+        rnd: visRng(7),
+        roofCorners: [],
+        lampHeads: [],
+        rebar: [],
+        materials,
+      });
+      const mesh = decor.group.getObjectByName('decor-props') as THREE.Mesh | undefined;
+      expect(mesh, `${mapId} decor-props`).toBeTruthy();
+      const pos = mesh!.geometry.getAttribute('position');
+      let maxY = -Infinity;
+      let minY = Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        if (y > maxY) maxY = y;
+        if (y < minY) minY = y;
+      }
+      const boxMaxY = Math.max(...decor.layout.props.map((p) => p.box.y1));
+      const boxMinY = Math.min(...decor.layout.props.map((p) => p.box.y0));
+      expect(maxY, `${mapId} maxY overshoot`).toBeLessThanOrEqual(boxMaxY + 0.25);
+      expect(minY, `${mapId} minY undershoot`).toBeGreaterThanOrEqual(boxMinY - 0.15);
+    }
+  });
 });

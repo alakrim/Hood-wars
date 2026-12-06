@@ -11,21 +11,40 @@ import type { StrategicView } from './strategic';
 
 export type Quality = 'low' | 'high';
 
+function disposeGroup(group: THREE.Object3D): void {
+  const geos = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
+  group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.geometry && !(o as THREE.Sprite).isSprite) geos.add(m.geometry);
+    if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+    if (m.material) {
+      if (Array.isArray(m.material)) m.material.forEach((x) => mats.add(x));
+      else mats.add(m.material);
+    }
+    if (m.customDepthMaterial) mats.add(m.customDepthMaterial);
+  });
+  geos.forEach((g) => g.dispose());
+  mats.forEach((m) => m.dispose());
+}
+
 /** Renderer, camera, lights, the diorama, units and FX. No game rules in here. */
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
-  readonly world: World;
-  readonly units: UnitsView;
+  grid: Grid;
+  world: World;
+  units: UnitsView;
   readonly fx = new Fx();
   /** Frame cost (draw calls, triangles, fps). `?perf=1` shows it on screen. */
   readonly perf: Perf;
   /** Sun or moon, sky, fog. `applyPreset()` switches the time of day. */
   readonly lighting: Lighting;
   /** q=high only: bloom, tone mapping and the grade. */
-  readonly post: Post | null;
+  post: Post | null;
+  readonly quality: Quality;
   private strategic: StrategicView | null = null;
   /** The block's shadow half-extent, restored when the strategic morro goes away. */
   private blockShadow = 0;
@@ -35,6 +54,21 @@ export class Stage {
   private frameHooks: Array<(dt: number, t: number) => void> = [];
   private timer = new THREE.Timer();
   private onResize = () => this.resize();
+  /** Optional hook so the UI can show a recovery banner if the browser drops WebGL context. */
+  onContextChange: ((lost: boolean) => void) | null = null;
+  private onContextLost = (e: Event) => {
+    e.preventDefault();
+    this.contextLost = true;
+    this.onContextChange?.(true);
+  };
+  private onContextRestored = () => {
+    this.contextLost = false;
+    this.applyPreset(this.lighting.preset);
+    this.resize();
+    this.onContextChange?.(false);
+  };
+  private contextLost = false;
+  private disposed = false;
   private tileColors: THREE.Color[];
   /** C3 · Camera shake "trauma" (0..1), decaying; applied around the render only, never to the controls. */
   private trauma = 0;
@@ -43,7 +77,9 @@ export class Stage {
   private size = { w: 1, h: 1 };
   private pv = new THREE.Vector3();
 
-  constructor(readonly container: HTMLElement, readonly grid: Grid, quality: Quality) {
+  constructor(readonly container: HTMLElement, grid: Grid, quality: Quality) {
+    this.grid = grid;
+    this.quality = quality;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === 'high' ? 2 : 1.25));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -54,6 +90,8 @@ export class Stage {
       this.renderer.shadowMap.type = THREE.PCFShadowMap;
     }
     container.appendChild(this.renderer.domElement);
+    this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost, false);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored, false);
     this.perf = new Perf(this.renderer, new URLSearchParams(location.search).get('perf') === '1');
 
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 400);
@@ -70,15 +108,34 @@ export class Stage {
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.update();
 
-    this.lighting = new Lighting(this.scene, quality, Math.max(grid.w, grid.h) / 2 + 5);
+    this.blockShadow = Math.max(grid.w, grid.h) / 2 + 5;
+    this.lighting = new Lighting(this.scene, quality, this.blockShadow);
 
     this.world = buildWorld(grid, quality);
-    this.scene.add(this.world.group);
     this.units = new UnitsView(this.world.coords);
-    this.scene.add(this.units.group);
-    this.scene.add(this.fx.group);
     this.tileColors = grid.nodes.map(() => new THREE.Color(0, 0, 0));
-    if (quality === 'high') {
+    this.mountTactical();
+    this.scene.add(this.fx.group);
+
+    this.post = null;
+    if (quality === 'high' && Post.isSupported(this.renderer)) {
+      try {
+        this.post = new Post(this.renderer, this.scene, this.camera);
+      } catch {
+        this.post = null;
+      }
+    }
+    this.applyPreset(NOITE);
+
+    window.addEventListener('resize', this.onResize);
+    this.resize();
+    this.renderer.setAnimationLoop((ts) => this.frame(ts));
+  }
+
+  private mountTactical(): void {
+    this.scene.add(this.world.group);
+    this.scene.add(this.units.group);
+    if (this.quality === 'high') {
       // One shadow map from the sun or moon: the diorama and the soldiers cast, the diorama receives.
       this.world.group.traverse((o) => {
         if ((o as THREE.Mesh).isMesh && o.userData.shadow) o.castShadow = o.receiveShadow = true;
@@ -87,12 +144,38 @@ export class Stage {
         if ((o as THREE.Mesh).isMesh && !(o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.transparent) o.castShadow = true;
       });
     }
-    this.post = quality === 'high' ? new Post(this.renderer, this.scene, this.camera) : null;
-    this.applyPreset(NOITE);
+  }
 
-    window.addEventListener('resize', this.onResize);
+  /**
+   * Swap to a new tactical diorama grid while reusing the ONE live WebGLRenderer & canvas.
+   * Avoids mobile WebView context exhaustion / black screens when entering campaign battles or defense deploy.
+   */
+  setGrid(grid: Grid): void {
+    this.setStrategic(null);
+    this.clearFan();
+    this.fx.clear();
+    this.slice = null;
+    this.trauma = 0;
+
+    this.scene.remove(this.world.group);
+    this.scene.remove(this.units.group);
+    this.world.dispose();
+    disposeGroup(this.units.group);
+
+    this.grid = grid;
+    this.blockShadow = Math.max(grid.w, grid.h) / 2 + 5;
+    this.lighting.setExtent(this.blockShadow);
+    this.world = buildWorld(grid, this.quality);
+    this.units = new UnitsView(this.world.coords);
+    this.tileColors = grid.nodes.map(() => new THREE.Color(0, 0, 0));
+    this.mountTactical();
+
+    this.world.group.visible = true;
+    this.units.group.visible = true;
+    this.fx.group.visible = true;
+    this.setSlice(null);
+    this.applyPreset(this.lighting.preset);
     this.resize();
-    this.renderer.setAnimationLoop((ts) => this.frame(ts));
   }
 
   /** Toggle between the tactical diorama (`null`) and the 3D strategic morro (`StrategicView`) on one WebGL context. */
@@ -105,24 +188,20 @@ export class Stage {
     this.units.group.visible = tactical;
     this.fx.group.visible = tactical;
     // The morro is wider than any block: stretch the sun's shadow box over it while it's up.
-    const sc = this.lighting.sun.shadow.camera as THREE.OrthographicCamera;
     if (view) {
       this.scene.add(view.group);
       view.setPreset(this.lighting.preset);
       this.controls.minDistance = 8;
       this.controls.maxDistance = 44;
-      if (!this.blockShadow) this.blockShadow = sc.right;
-      sc.left = sc.bottom = -24;
-      sc.right = sc.top = 24;
+      this.lighting.setExtent(24);
     } else {
       this.controls.minDistance = 7;
       this.controls.maxDistance = 38;
-      if (this.blockShadow) {
-        sc.left = sc.bottom = -this.blockShadow;
-        sc.right = sc.top = this.blockShadow;
-      }
+      if (this.blockShadow) this.lighting.setExtent(this.blockShadow);
+      // Restore normal FOV in case a strategic dive tightened it.
+      this.camera.fov = this.size.w < this.size.h ? 55 : 38;
+      this.camera.updateProjectionMatrix();
     }
-    sc.updateProjectionMatrix();
   }
 
   /** Time of day: lights, sky, fog, exposure, windows, streetlights and bloom (see `LightPreset`). */
@@ -134,14 +213,22 @@ export class Stage {
     this.strategic?.setPreset(p);
   }
 
-  /** Stop rendering and let go of the GPU and listeners (switching blocks builds a new Stage). */
+  /** Stop rendering and let go of the GPU and listeners. */
   dispose(): void {
+    this.disposed = true;
     this.renderer.setAnimationLoop(null);
     window.removeEventListener('resize', this.onResize);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost, false);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored, false);
+    this.clearFan();
+    this.fx.clear();
     if (this.strategic) {
       this.scene.remove(this.strategic.group);
       this.strategic = null;
     }
+    this.world.dispose();
+    disposeGroup(this.units.group);
+    this.lighting.dispose();
     this.controls.dispose();
     this.post?.composer.dispose();
     this.perf.dispose();
@@ -158,6 +245,7 @@ export class Stage {
   resize(): void {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    if (w <= 0 || h <= 0) return;
     this.renderer.setSize(w, h);
     this.post?.setSize(w, h);
     this.size = { w, h };
@@ -168,10 +256,15 @@ export class Stage {
   }
 
   private frame(ts?: number): void {
+    if (this.disposed || this.contextLost) return;
     this.timer.update(ts);
     const dt = Math.min(0.1, this.timer.getDelta());
     const t = this.timer.getElapsed();
-    for (const f of this.frameHooks) f(dt, t);
+    const hooks = this.frameHooks.slice();
+    for (const f of hooks) {
+      f(dt, t);
+      if (this.disposed || this.contextLost) return;
+    }
     if (this.strategic) {
       // "reduzir flashes" (fx.intensity < 1) calms the morro's pulses, sirens and blinkers too
       this.strategic.update(t, this.fx.intensity < 1);
@@ -183,8 +276,17 @@ export class Stage {
     const shaking = this.applyShake(dt, t);
     this.perf.begin();
     if (this.post) {
-      this.post.render(dt, t, this.fx.intensity, this.lighting.preset.bloom);
-      this.perf.end(dt, this.post.sceneCalls);
+      try {
+        if (!this.post.verify()) throw new Error('incomplete-fbo');
+        this.post.render(dt, t, this.fx.intensity, this.lighting.preset.bloom);
+        this.perf.end(dt, this.post.sceneCalls);
+      } catch {
+        // Drop broken post-processing cleanly instead of showing a black frame on constrained GPUs.
+        this.post.composer.dispose();
+        this.post = null;
+        this.renderer.render(this.scene, this.camera);
+        this.perf.end(dt);
+      }
     } else {
       this.renderer.render(this.scene, this.camera);
       this.perf.end(dt);

@@ -188,4 +188,38 @@ describe('B2 strategic morro renderer & dive', () => {
     expect(disposedG.size).toBe(geos.size);
     expect(disposedM.size).toBe(mats.size);
   });
+
+  it('D1: supports AoC map modes, reachable highlights, and full-province picking at zero extra draw calls', () => {
+    const view = new StrategicView(MORRO_LADEIRA_TORTA);
+    expect(view.drawCalls).toBeLessThanOrEqual(16);
+    expect(view.mapMode).toBe('political');
+    const state = createCampaign({ seed: 9 });
+    for (const mode of ['political', 'heat', 'community', 'economy'] as const) {
+      view.sync(state, {
+        viewer: 'bonde',
+        selectedSectorId: 'boca-sul',
+        mapMode: mode,
+        moveTargets: new Set(['quadra']),
+        attackTargets: new Set(['feira']),
+      });
+      expect(view.mapMode).toBe(mode);
+    }
+    view.setMapMode('heat');
+    expect(view.mapMode).toBe('heat');
+
+    // Terrain point just outside the hex pad (distance ~2.1 > PAD_R=1.7) still selects its owning province.
+    const cam = new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 400);
+    const pose = view.overviewPose();
+    cam.position.copy(pose.position);
+    cam.lookAt(pose.target);
+    cam.updateMatrixWorld(true);
+    cam.updateProjectionMatrix();
+    view.group.updateMatrixWorld(true);
+    const boca = view.sectorPosition('boca-sul');
+    const near = new THREE.Vector3(boca.x + 2.0, view.ground.at(boca.x + 2.0, boca.z), boca.z);
+    const ndc = near.project(cam);
+    expect(view.pickSector(ndc.x, ndc.y, cam)).toBe('boca-sul');
+    expect(view.pickSector(-0.98, 0.98, cam)).toBeNull();
+    view.dispose();
+  });
 });

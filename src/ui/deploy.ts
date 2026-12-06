@@ -193,8 +193,9 @@ export class DeployScreen {
         style: `border-top-color:${this.o.side === 'atk' ? '#d65a3a' : '#4b93c9'}`,
         onclick: () => this.select(i),
       },
-      h('div', { class: 'k' }, t(`kit.${sq.kit}`), h('span', { class: `badge ${sq.kit}` }, kitAbbr(sq.kit))),
-      sq.heroes[0] ? h('div', { class: 'hero-tag' }, `★ ${sq.heroes[0].vulgo}`) : h('div', { class: 's' }, t(`kit.${sq.kit}.d`)),
+      h('div', { class: 'k' }, h('span', { class: 'kn' }, t(`kit.${sq.kit}`)), h('span', { class: `badge ${sq.kit}` }, kitAbbr(sq.kit))),
+      sq.heroes[0] ? h('div', { class: 'hero-tag', title: t(`kit.${sq.kit}.d`) }, `★ ${sq.heroes[0].vulgo}`) : null,
+      h('div', { class: 's', title: t(`kit.${sq.kit}.d`) }, t(`kit.${sq.kit}.d`)),
       h('div', { class: `state ${placed ? 'placed' : sq.reserve ? 'res' : ''}` },
         sq.reserve ? t('deploy.reserve') : placed ? `${t('deploy.placed')} ${COMPASS[sq.facing]}` : '—'),
       );
@@ -237,7 +238,8 @@ export class DeployScreen {
     this.panel.scrollTop = 0;
     this.panel.replaceChildren(
       h('h3', {}, hero ? `${hero.vulgo}` : t(`kit.${sq.kit}`)),
-      h('div', { class: 'desc' }, hero ? `${t(`kit.${sq.kit}`)} · ${hero.name}, ${hero.age} · ${hero.momento ? t(`momento.${hero.momento}`) : ''}` : t(`kit.${sq.kit}.d`)),
+      h('div', { class: 'desc' }, hero ? `${t(`kit.${sq.kit}`)} · ${hero.name}, ${hero.age}` : t(`kit.${sq.kit}.d`)),
+      hero?.momento ? h('div', { class: 'desc', style: 'color:#f0c47a' }, `★ ${t(`momento.${hero.momento}`)} — ${t(`momento.${hero.momento}.d`)}`) : '',
       h('div', { class: 'acts' },
         h('button', { disabled: sq.anchor < 0, onclick: () => { sq.facing = ((sq.facing + 1) % 8) as Dir8; this.changed(); } }, `${t('deploy.turn')} ${COMPASS[sq.facing]}`),
         h('button', { class: sq.reserve ? 'on' : '', onclick: () => { sq.reserve = !sq.reserve; if (sq.reserve) sq.anchor = -1; this.changed(); } }, t('deploy.reserve')),
@@ -245,7 +247,9 @@ export class DeployScreen {
       ),
       h('div', { class: 'lbl' }, t('deploy.posture')), postures,
       h('div', { class: 'desc', style: 'margin-top:3px' }, t(`posture.${sq.posture}.d`)),
-      h('div', { class: 'lbl' }, t('deploy.trigger')), cond, act,
+      h('div', { class: 'lbl' }, t('deploy.trigger')),
+      h('div', { class: 'desc' }, t('deploy.trigger.d')),
+      cond, act,
       stuck ? h('div', { class: 'warn' }, t('deploy.stuck')) : '',
     );
   }

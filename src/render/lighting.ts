@@ -38,21 +38,21 @@ export interface LightPreset {
 
 export const NOITE: LightPreset = {
   sunDir: [-14, 22, 16],
-  sunColor: '#b4c4ff',
-  sunIntensity: 1.35,
-  hemiSky: '#5a6fa8',
-  hemiGround: '#2a1d14',
-  hemiIntensity: 1.5,
-  ambient: '#39405c',
-  ambientIntensity: 0.55,
-  fogColor: '#0a0c14',
-  fogDensity: 0.013,
-  exposure: 1.3,
-  sky: { top: '#05070d', horizon: '#1d1830', glow: '#3a2433' },
+  sunColor: '#c0d0ff',
+  sunIntensity: 1.68,
+  hemiSky: '#6d85c4',
+  hemiGround: '#3d2c1e',
+  hemiIntensity: 1.88,
+  ambient: '#4a5578',
+  ambientIntensity: 0.78,
+  fogColor: '#0f1320',
+  fogDensity: 0.0105,
+  exposure: 1.38,
+  sky: { top: '#080b16', horizon: '#221e38', glow: '#442b3c' },
   disc: 'moon',
   windowsLit: 1,
   lampsOn: true,
-  bloom: 1,
+  bloom: 0.92,
 };
 
 /**
@@ -101,6 +101,16 @@ export class Lighting {
     this.apply(NOITE);
   }
 
+  /** Refit the directional shadow box when swapping tactical blocks on the same WebGL context. */
+  setExtent(extent: number): void {
+    const cam = this.sun.shadow.camera as THREE.OrthographicCamera;
+    cam.left = -extent;
+    cam.right = extent;
+    cam.top = extent;
+    cam.bottom = -extent;
+    cam.updateProjectionMatrix();
+  }
+
   apply(p: LightPreset): void {
     this.preset = p;
     this.hemi.color.set(p.hemiSky);
@@ -130,5 +140,12 @@ export class Lighting {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 4, 256);
     this.skyTexture.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.skyTexture.dispose();
+    this.disc.geometry.dispose();
+    (this.disc.material as THREE.Material).dispose();
+    this.sun.shadow.map?.dispose();
   }
 }

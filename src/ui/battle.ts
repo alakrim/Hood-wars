@@ -144,9 +144,10 @@ export class BattleScreen {
       h('div', { class: 'kbd-hints nohit' }, t(this.o.replay ? 'kbd.hints' : 'kbd.hints.live')));
 
     if (this.o.live) {
+      this.rojoes.title = t('call.rojoes.d');
       const calls = h('div', { class: 'calls' }, this.rojoes);
       for (const c of CALLS) {
-        const btn = h('button', { class: `call ${c}`, onclick: () => this.call(c) }, t(`call.${c}`), h('small', {}, t('call.all')));
+        const btn = h('button', { class: `call ${c}`, title: t(`call.${c}.d`), onclick: () => this.call(c) }, t(`call.${c}`), h('small', {}, t('call.all')));
         this.callBtns.push(btn);
         calls.append(btn);
       }
@@ -157,7 +158,11 @@ export class BattleScreen {
       const moms = h('div', { class: 'momentos' });
       for (const s of this.b.soldiers) {
         if (s.side !== own || !s.hero?.momento) continue;
-        const el = h('button', { class: 'mom', onclick: () => this.b.issue(own, { type: 'momento', heroId: s.hero!.id }) },
+        const el = h('button', {
+          class: 'mom',
+          title: t(`momento.${s.hero.momento}.d`),
+          onclick: () => this.b.issue(own, { type: 'momento', heroId: s.hero!.id }),
+        },
           h('b', {}, s.hero.vulgo), h('small', {}, `★ ${t(`momento.${s.hero.momento}`)}`));
         this.momBtns.push({ el, s });
         moms.append(el);
@@ -315,7 +320,11 @@ export class BattleScreen {
     if (this.directorBtn) this.directorBtn.disabled = !fighting;
     if (!this.o.live) return;
     const own = this.side;
-    this.rojoes.textContent = `✺ ${b.rojoes[own]}`;
+    const rCount = b.rojoes[own];
+    if (this.rojoes.dataset.n !== String(rCount)) {
+      this.rojoes.dataset.n = String(rCount);
+      this.rojoes.replaceChildren(`✺ ${rCount}`, h('small', {}, t('call.rojoes')));
+    }
     const target = this.selected >= 0 ? this.names[this.selected] : t('call.all');
     for (const btn of this.callBtns) {
       btn.disabled = !fighting || b.rojoes[own] <= 0;

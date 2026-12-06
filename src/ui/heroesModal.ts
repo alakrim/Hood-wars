@@ -101,15 +101,40 @@ export function showHeroesModal(
               }, t(step === 1 ? 'heroes.retire.go' : 'heroes.retire.confirm', { g }))));
     }
 
+    const statKeys: ReadonlyArray<keyof HeroRecord['def']['stats']> = [
+      'mira', 'sangueFrio', 'disposicao', 'agilidade', 'malicia',
+    ];
+    const statBars = h('div', { class: 'hstat-list' },
+      ...statKeys.map((sk) => {
+        const val = r.def.stats[sk];
+        const pct = Math.max(8, Math.min(100, val * 10));
+        return h('div', { class: 'hstat-item', title: t(`stat.${sk}.d`) },
+          h('div', { class: 'hstat-row' },
+            h('span', { class: 'hstat-lbl' }, t(`stat.${sk}`)),
+            h('span', { class: 'hstat-bar' }, h('i', { style: `width:${pct}%` })),
+            h('b', { class: 'hstat-val' }, String(val))),
+          showStatHelp ? h('div', { class: 'hstat-desc' }, t(`stat.${sk}.d`)) : null);
+      }));
+
     return h('div', { class: `hero-card ${r.status}` },
       h('div', { class: 'hero-top' },
         h('b', {}, r.def.vulgo),
         h('span', { class: `hero-st ${r.status}` }, statusText)),
-      h('div', { class: 'hero-sub' }, `${r.def.name} · ${t(`rank.${r.rank}`, { g })} · Lv.${lvl} (${xpInLvl}/${XP_PER_LEVEL} XP)`),
-      h('div', { class: 'hero-stats' },
-        `MIR ${r.def.stats.mira} · SF ${r.def.stats.sangueFrio} · DIS ${r.def.stats.disposicao} · AGI ${r.def.stats.agilidade} · MAL ${r.def.stats.malicia}`),
+      h('div', { class: 'hero-sub' },
+        `${r.def.name} · ${t('heroes.origin', { age: r.def.age, home: r.def.home })}`),
+      h('div', { class: 'hero-sub hero-rank' },
+        `${t(`rank.${r.rank}`, { g })} · Lv.${lvl} · ${t('heroes.battles', { n: r.battles })}`),
+      h('div', { class: 'hxp-row' },
+        h('span', { class: 'hxp-bar' }, h('i', { style: `width:${Math.round((xpInLvl / XP_PER_LEVEL) * 100)}%` })),
+        h('small', {}, `${xpInLvl}/${XP_PER_LEVEL} XP`)),
+      statBars,
+      r.def.momento
+        ? h('div', { class: 'hero-mom', title: t(`momento.${r.def.momento}.d`) },
+            h('b', {}, `★ ${t('heroes.momento')}: ${t(`momento.${r.def.momento}`)}`),
+            h('span', {}, t(`momento.${r.def.momento}.d`)))
+        : null,
       r.perks.length
-        ? h('div', { class: 'hero-tags' }, ...r.perks.map((p) => h('span', { class: 'ptag' }, t(`perk.${p}`, { g }))))
+        ? h('div', { class: 'hero-tags' }, ...r.perks.map((p) => h('span', { class: 'ptag', title: t(`perk.${p}.d`, { g }) }, t(`perk.${p}`, { g }))))
         : null,
       wounds.length
         ? h('div', { class: 'hero-tags' }, ...wounds.map((w) => h('span', { class: 'wtag' }, t(`wound.${w}`))))
@@ -119,6 +144,7 @@ export function showHeroesModal(
       retireEl);
   };
 
+  let showStatHelp = false;
   const render = () => {
     modal.innerHTML = '';
     const roster = getRoster();
@@ -131,12 +157,20 @@ export function showHeroesModal(
       h('div', { class: 'card wide-card' },
         h('div', { class: 'modal-head' },
           h('h2', {}, t('heroes.title')),
-          h('div', { style: 'display:flex;gap:8px;align-items:center' },
+          h('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' },
+            h('button', {
+              class: `btn ghost small-btn ${showStatHelp ? 'on' : ''}`,
+              onclick: () => { showStatHelp = !showStatHelp; render(); },
+            }, t('heroes.statToggle')),
             h('button', {
               class: 'btn ghost small-btn',
-              onclick: () => showMemorial(host, getRoster()),
+              onclick: () => {
+                modal.style.visibility = 'hidden';
+                showMemorial(host, getRoster(), () => { modal.style.visibility = ''; });
+              },
             }, `${t('memorial.title')} (${memorialCount})`),
             h('button', { class: 'iconbtn', onclick: () => modal.remove(), 'aria-label': t('set.close') }, '✕'))),
+        h('div', { class: 'note modal-note' }, t('heroes.xpNote')),
         h('div', { class: 'hero-grid' }, ...mine.map(renderCard))),
     );
   };

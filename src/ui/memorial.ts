@@ -31,7 +31,7 @@ export function showMemorial(host: HTMLElement, roster: HeroRoster, onClose: () 
     el.remove();
     onClose();
   };
-  const el = h('div', { class: 'memorial' },
+  const el = h('div', { class: 'memorial', onclick: (e: Event) => { if (e.target === el) close(); } },
     h('div', { class: 'card' },
       h('div', { class: 'head' },
         h('h2', {}, t('memorial.title')),

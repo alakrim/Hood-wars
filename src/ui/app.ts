@@ -100,7 +100,7 @@ export class App {
   onTap: ((x: number, y: number) => void) | null = null;
   private current: { destroy(): void; onKey?(e: KeyboardEvent): boolean } | null = null;
 
-  constructor(private stageEl: HTMLElement, ui: HTMLElement) {
+  constructor(stageEl: HTMLElement, ui: HTMLElement) {
     this.ui = ui;
     this.settings = loadSettings();
     setLang(getLang());
@@ -108,6 +108,20 @@ export class App {
     this.tod = loadTod();
     this.grid = buildGrid(getMap(this.mapId));
     this.stage = new Stage(stageEl, this.grid, this.settings.quality);
+    let lostBanner: HTMLElement | null = null;
+    this.stage.onContextChange = (lost) => {
+      if (lost) {
+        if (!lostBanner) {
+          lostBanner = h('div', { class: 'gl-lost' },
+            h('span', {}, t('gl.lost')),
+            h('button', { class: 'btn small-btn', onclick: () => location.reload() }, t('gl.reload')));
+          document.body.append(lostBanner);
+        }
+      } else {
+        lostBanner?.remove();
+        lostBanner = null;
+      }
+    };
     this.stage.fx.intensity = this.settings.flashes ? 0.35 : 1;
     this.stage.applyPreset(presetFor(this.tod));
     this.stage.world.setView({ tod: this.tod });
@@ -158,10 +172,8 @@ export class App {
   }
 
   private rebuildStage(mapDef: MapDef, tod: TimeOfDay): void {
-    this.stage.dispose();
-    this.stageEl.innerHTML = '';
     this.grid = buildGrid(mapDef);
-    this.stage = new Stage(this.stageEl, this.grid, this.settings.quality);
+    this.stage.setGrid(this.grid);
     this.stage.fx.intensity = this.settings.flashes ? 0.35 : 1;
     this.stage.applyPreset(presetFor(tod));
     this.stage.world.setView({ tod });
@@ -205,25 +217,54 @@ export class App {
     const c = this.stage.controls;
     c.autoRotate = preset === 'menu';
     c.autoRotateSpeed = 0.35;
-    const tgt = preset === 'def' ? new THREE.Vector3(0.5, 3.8, -4.5) : preset === 'atk' ? new THREE.Vector3(0.5, 1.8, 2) : new THREE.Vector3(0, 2.2, -1);
-    const pos = preset === 'def' ? new THREE.Vector3(4.5, 11, 5.5) : preset === 'atk' ? new THREE.Vector3(4, 9.5, 13) : new THREE.Vector3(10, 12, 20);
+    const scale = Math.max(1, Math.max(this.grid.w, this.grid.h) / 18);
+    const maxL = this.stage.world.maxLevel;
+    const tgt = preset === 'def'
+      ? new THREE.Vector3(0.5, Math.max(3.6, maxL * 0.48), -4.2 * scale)
+      : preset === 'atk'
+        ? new THREE.Vector3(0.5, Math.max(1.8, maxL * 0.28), 2.1 * scale)
+        : new THREE.Vector3(0, Math.max(2.2, maxL * 0.32), -1);
+    const pos = preset === 'def'
+      ? new THREE.Vector3(4.5 * scale, Math.max(11, maxL + 4.4), 6.0 * scale)
+      : preset === 'atk'
+        ? new THREE.Vector3(4 * scale, Math.max(9.8, maxL + 3.8), 13.4 * scale)
+        : new THREE.Vector3(10 * scale, Math.max(12, maxL + 5.0), 20 * scale);
+    // Keep the camera and its sightline safely above any tall Puxadinho / VOID mass on procedural blocks.
+    for (let i = 0; i <= 4; i++) {
+      const u = i * 0.16; // camera to 64% toward target
+      const sx = pos.x + (tgt.x - pos.x) * u;
+      const sz = pos.z + (tgt.z - pos.z) * u;
+      const sy = pos.y + (tgt.y - pos.y) * u;
+      const hHere = this.stage.world.heightAt(sx, sz);
+      const minClear = i === 0 ? 3.4 : 1.4;
+      if (hHere > sy - minClear) {
+        pos.y += (hHere + minClear - sy) / Math.max(0.36, 1 - u);
+      }
+    }
+    const prevDamp = c.enableDamping;
+    c.enableDamping = false;
     c.target.copy(tgt);
     this.stage.camera.position.copy(pos);
     c.update();
+    c.enableDamping = prevDamp;
+    this.stage.camera.updateMatrixWorld();
   }
 
   /** The Tier Slicer: peel floors away to see and place in the becos (§11). */
   slicer(): HTMLElement {
     const max = Math.ceil(this.stage.world.maxLevel);
+    const valEl = h('span', { class: 'sl-val' }, t('slicer.all'));
     const input = h('input', { type: 'range', min: '0', max: String(max), step: '1', value: String(max), 'aria-label': t('slicer') }) as HTMLInputElement;
     input.addEventListener('input', () => {
       const v = Number(input.value);
-      this.stage.setSlice(v >= max ? null : v + 0.5);
+      const all = v >= max;
+      valEl.textContent = all ? t('slicer.all') : t('slicer.lvl', { n: v });
+      this.stage.setSlice(all ? null : v + 0.5);
     });
-    return h('div', { class: 'slicer' }, h('span', {}, '▲'), input, h('span', {}, t('slicer')));
+    return h('div', { class: 'slicer', title: t('slicer.d') }, valEl, input, h('span', {}, t('slicer')));
   }
 
-  // ------------------------------------------------------------------ menu & settings
+  // ------------------------------------------------------------------ menu, guide & settings
 
   menu(): void {
     this.clear();
@@ -265,21 +306,68 @@ export class App {
       h('div', { class: 'brand' },
         h('div', { class: 'greet' }, t('menu.greeting')),
         h('h1', {}, 'VULGO'),
-        h('div', { class: 'place' }, t('menu.place', { place: t(`map.${this.mapId}`) })),
-        mapPick,
-        h('div', { class: 'map-desc' }, t(`map.${this.mapId}.d`)),
-        todPick,
-        todDesc),
+        h('div', { class: 'tagline' }, t('menu.tagline')),
+        h('div', { class: 'setup-box' },
+          h('div', { class: 'sec-eyebrow' }, t('menu.previewLbl')),
+          mapPick,
+          h('div', { class: 'map-desc' }, t(`map.${this.mapId}.d`)),
+          todPick,
+          todDesc)),
       h('div', { class: 'actions' },
+        h('div', { class: 'sec-eyebrow camp-eye' }, t('menu.sec.campaign')),
         campBtn,
         campRow,
+        h('div', { class: 'sec-eyebrow skir-eye' }, t('menu.sec.skirmish')),
         h('button', { class: 'big', onclick: () => this.attack() }, h('b', {}, t('menu.attack')), h('span', {}, t('menu.attack.sub'))),
         h('button', { class: 'big def', onclick: () => this.defend() }, h('b', {}, t('menu.defend')), h('span', {}, t('menu.defend.sub'))),
-        h('button', { class: 'small', onclick: () => this.settingsModal() }, `⚙ ${t('menu.settings')}`)),
-      h('div', { class: 'footer' }, t('menu.footer')),
+        h('div', { class: 'util-row' },
+          h('button', { class: 'small', onclick: () => this.guideModal() }, `? ${t('menu.guide')}`),
+          h('button', { class: 'small', onclick: () => this.settingsModal() }, `⚙ ${t('menu.settings')}`))),
+      h('div', { class: 'footer' }, `${t('menu.footer')} · ${t('menu.place', { place: t(`map.${this.mapId}`) })}`),
       h('div', { class: 'rotate-hint' }, t('menu.rotate')),
     );
     this.ui.append(el);
+  }
+
+  /** Concise 4-tab visual guide explaining the campaign map, kits, live battle tools, and Arsenal/Heroes. */
+  guideModal(): void {
+    type Tab = 'morro' | 'kits' | 'battle' | 'gear';
+    let tab: Tab = 'morro';
+    const modal = h('div', { class: 'modal', onclick: (e: Event) => { if (e.target === modal) modal.remove(); } });
+    const render = () => {
+      modal.innerHTML = '';
+      const tabs = h('div', { class: 'seg', style: 'margin-bottom:10px;flex-wrap:wrap' },
+        ...(['morro', 'kits', 'battle', 'gear'] as Tab[]).map((k) =>
+          h('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; render(); } }, t(`guide.tab.${k}`)),
+        ));
+      const body = h('div', { class: 'guide-grid' });
+      if (tab === 'kits') {
+        for (const id of ['cria', 'contencao', 'barricadeiro', 'olheiro'] as const) {
+          const kit = KITS[id];
+          body.append(h('div', { class: 'guide-card' },
+            h('div', { class: 'guide-head' },
+              h('span', { class: `badge ${id}` }, id === 'cria' ? 'CR' : id === 'contencao' ? 'FZ' : id === 'barricadeiro' ? 'BR' : 'OL'),
+              h('b', {}, t(`kit.${id}`)),
+              h('small', {}, `×${kit.squadSize}`)),
+            h('p', {}, t(`kit.${id}.d`))));
+        }
+      } else {
+        for (const n of [1, 2, 3, 4]) {
+          body.append(h('div', { class: 'guide-card' },
+            h('b', {}, t(`guide.${tab}.${n}.t`)),
+            h('p', {}, t(`guide.${tab}.${n}.b`))));
+        }
+      }
+      modal.append(
+        h('div', { class: 'card wide-card' },
+          h('div', { class: 'modal-head' },
+            h('h2', {}, t('guide.title')),
+            h('button', { class: 'iconbtn', onclick: () => modal.remove(), 'aria-label': t('set.close') }, '✕')),
+          tabs,
+          body));
+    };
+    render();
+    this.ui.append(modal);
   }
 
   /** When a morro is in progress the campaign button becomes CONTINUAR, with New Morro and the save slots beside it. */
@@ -410,7 +498,9 @@ export class App {
       h('div', { class: 'vol-ctrl' },
         volSlider,
         seg([['0', t('set.on')], ['1', t('set.mute')]], audio.prefs.muted ? '1' : '0', (v) => audio.setMuted(v === '1'))));
-    const modal = h('div', { class: 'modal', onclick: (e: Event) => { if (e.target === modal) { modal.remove(); this.menu(); } } },
+    const qualityDirty = this.settings.quality !== this.stage.quality;
+    const close = () => { modal.remove(); if (this.ui.querySelector('.menu')) this.menu(); };
+    const modal = h('div', { class: 'modal', onclick: (e: Event) => { if (e.target === modal) close(); } },
       h('div', { class: 'card' },
         h('h2', {}, t('set.title')),
         h('div', { class: 'row' }, h('span', {}, t('set.lang')), seg([['pt', 'Português (Carioca)'], ['en', 'English']], getLang(), (v) => setLang(v as 'pt' | 'en'))),
@@ -422,7 +512,9 @@ export class App {
           save();
         })),
         h('div', { class: 'note' }, t('set.reload')),
-        h('div', { style: 'margin-top:12px;text-align:right' }, h('button', { class: 'btn', onclick: () => { modal.remove(); this.menu(); } }, t('set.close')))));
+        h('div', { style: 'margin-top:12px;display:flex;gap:8px;justify-content:flex-end' },
+          qualityDirty ? h('button', { class: 'btn ghost', style: 'font-size:16px;padding:8px 14px', onclick: () => location.reload() }, t('set.reloadNow')) : null,
+          h('button', { class: 'btn', onclick: close }, t('set.close')))));
     this.ui.append(modal);
   }
 
@@ -579,7 +671,7 @@ export class App {
     const overlay = h('div', { class: 'night' }, h('div', { class: 'clock' }, t('push.time'), h('small', {}, t('push.wait'))));
     this.ui.append(overlay);
     const push = h('div', { class: 'push' },
-      h('div', { class: 'app' }, h('i', {}, 'V'), 'VULGO · agora'),
+      h('div', { class: 'app' }, h('i', {}, 'V'), t('push.app')),
       h('h4', {}, `📻 ${t('push.title')}`),
       h('p', {}, t(`push.body.${this.mapId}`)),
       h('div', { class: 'row2' },

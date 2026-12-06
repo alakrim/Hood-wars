@@ -127,93 +127,181 @@ function muralCanvas(): { tex: THREE.Texture; draw: (vulgos: string[]) => void }
 }
 
 /**
- * One memorial, painted straight on the wall: a faded sky-blue patch, a gold star, the vulgo, one line, three
- * painted candles. Weathered, quiet, never cute.
+ * One memorial, painted straight on the wall: weathered twilight-sky whitewash, subtle masonry bleed,
+ * crisp double-line stencil tribute framing, a gold star flanked by horizontal rules, the vulgo,
+ * `SAUDADE ETERNA`, and quiet painted vigil candles with soft warm halos. Restrained, dignified, never cute.
  */
 function paintMural(ctx: CanvasRenderingContext2D, ox: number, vulgo: string, seed: number): void {
   const rnd = visRng(seed);
   const W = SLOT_W;
   const H = SLOT_H;
+  const cx = ox + W / 2;
   ctx.save();
   ctx.beginPath();
   ctx.rect(ox, 0, W, H);
   ctx.clip();
-  // The patch: brushed edges, sky fading to whitewash toward the bottom.
+
+  // Hand-brushed plaster patch: muted slate-blue sky fading softly to warm lime whitewash at the base.
   const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#8fb3c9');
-  sky.addColorStop(0.55, '#c9d8dc');
-  sky.addColorStop(1, '#e6e1d4');
+  sky.addColorStop(0, '#6f92ab');
+  sky.addColorStop(0.42, '#a9c1ce');
+  sky.addColorStop(0.78, '#dcd6c8');
+  sky.addColorStop(1, '#e6dfd0');
   ctx.fillStyle = sky;
   ctx.beginPath();
-  const n = 36;
-  const edge = (top: boolean) => (top ? 10 : H - 10) + (rnd() - 0.5) * 14 * (top ? 1 : 0.6);
-  for (let i = 0; i <= n; i++) ctx.lineTo(ox + 10 + (i / n) * (W - 20) + (rnd() - 0.5) * 5, edge(true));
-  for (let i = 0; i <= 6; i++) ctx.lineTo(ox + W - 10 + (rnd() - 0.5) * 10, 10 + (i / 6) * (H - 20));
-  for (let i = n; i >= 0; i--) ctx.lineTo(ox + 10 + (i / n) * (W - 20) + (rnd() - 0.5) * 5, edge(false));
-  for (let i = 6; i >= 0; i--) ctx.lineTo(ox + 10 + (rnd() - 0.5) * 10, 10 + (i / 6) * (H - 20));
+  const n = 38;
+  const edge = (top: boolean) => (top ? 8 : H - 8) + (rnd() - 0.5) * 11 * (top ? 1 : 0.65);
+  for (let i = 0; i <= n; i++) ctx.lineTo(ox + 8 + (i / n) * (W - 16) + (rnd() - 0.5) * 4, edge(true));
+  for (let i = 0; i <= 7; i++) ctx.lineTo(ox + W - 8 + (rnd() - 0.5) * 8, 8 + (i / 7) * (H - 16));
+  for (let i = n; i >= 0; i--) ctx.lineTo(ox + 8 + (i / n) * (W - 16) + (rnd() - 0.5) * 4, edge(false));
+  for (let i = 7; i >= 0; i--) ctx.lineTo(ox + 8 + (rnd() - 0.5) * 8, 8 + (i / 7) * (H - 16));
   ctx.closePath();
   ctx.fill();
-  // The star.
-  const cx = ox + W / 2;
-  ctx.fillStyle = '#c99a3a';
-  ctx.strokeStyle = 'rgba(40,30,20,0.55)';
-  ctx.lineWidth = 3;
+
+  // Faint brick-course mortar bleed so the mural sits organically on hillside masonry.
+  ctx.fillStyle = 'rgba(42,34,26,0.045)';
+  for (let row = 0; row < 12; row++) {
+    const ry = row * 28 + 6;
+    ctx.fillRect(ox + 10, ry, W - 20, 2);
+    const stag = (row % 2) * 32;
+    for (let bx = stag; bx < W; bx += 64) {
+      ctx.fillRect(ox + bx, ry, 2, 28);
+    }
+  }
+
+  // Soft faint radial light behind the tribute star (low contrast, respectful).
+  const halo = ctx.createRadialGradient(cx, 66, 8, cx, 66, 130);
+  halo.addColorStop(0, 'rgba(255,248,230,0.34)');
+  halo.addColorStop(1, 'rgba(255,248,230,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(ox + 20, 14, W - 40, 180);
+
+  // Crisp double-bordered stencil tribute frame with notched corner ticks.
+  ctx.strokeStyle = 'rgba(24,33,56,0.78)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(ox + 20, 18, W - 40, H - 36);
+  ctx.strokeStyle = 'rgba(182,138,54,0.82)';
+  ctx.lineWidth = 1.8;
+  ctx.strokeRect(ox + 27, 25, W - 54, H - 50);
+  ctx.fillStyle = 'rgba(24,33,56,0.78)';
+  for (const [kx, ky] of [[20, 18], [W - 20, 18], [20, H - 18], [W - 20, H - 18]]) {
+    ctx.fillRect(ox + kx - 5, ky - 5, 10, 10);
+  }
+
+  // Horizontal stencil divider rules flanking the five-point gold star.
+  ctx.strokeStyle = 'rgba(24,33,56,0.55)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(ox + 58, 66); ctx.lineTo(cx - 46, 66);
+  ctx.moveTo(cx + 46, 66); ctx.lineTo(ox + W - 58, 66);
+  ctx.stroke();
+  ctx.fillStyle = '#c49334';
+  for (const dx of [-54, 54]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx, 61); ctx.lineTo(cx + dx + 5, 66); ctx.lineTo(cx + dx, 71); ctx.lineTo(cx + dx - 5, 66);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Stenciled gold tribute star with inner highlight & bridge strokes.
+  ctx.fillStyle = '#c99838';
+  ctx.strokeStyle = 'rgba(28,24,18,0.68)';
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
-    const r = i % 2 === 0 ? 30 : 12;
+    const r = i % 2 === 0 ? 28 : 11.5;
     const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    ctx.lineTo(cx + Math.cos(a) * r, 62 + Math.sin(a) * r);
+    ctx.lineTo(cx + Math.cos(a) * r, 66 + Math.sin(a) * r);
   }
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  // The vulgo: dark navy with a painted white outline.
+  ctx.fillStyle = 'rgba(255,244,205,0.45)';
+  ctx.beginPath();
+  ctx.arc(cx, 66, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // The vulgo: crisp dark navy stencil typography with soft shadow & cream painted outline.
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const name = vulgo.toUpperCase();
-  let size = 92;
+  let size = 90;
   const font = (px: number) => `800 ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`;
   ctx.font = font(size);
-  while (ctx.measureText(name).width > W - 80 && size > 36) ctx.font = font((size -= 4));
+  while (ctx.measureText(name).width > W - 96 && size > 36) ctx.font = font((size -= 4));
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 10;
-  ctx.strokeStyle = '#f2eee4';
-  ctx.strokeText(name, cx, 150);
-  ctx.fillStyle = '#18203a';
-  ctx.fillText(name, cx, 150);
-  ctx.font = '700 30px "Barlow Condensed", "Arial Narrow", sans-serif';
-  ctx.fillStyle = '#7a1f1f';
-  ctx.fillText(MURAL_LINE, cx, 214);
-  // Three painted candles.
-  for (const dx of [-46, 0, 46]) {
-    const x = cx + dx;
-    const h = dx === 0 ? 42 : 32;
-    ctx.fillStyle = '#efe9da';
-    ctx.fillRect(x - 7, H - 26 - h, 14, h);
-    ctx.fillStyle = 'rgba(60,40,20,0.35)';
-    ctx.fillRect(x + 3, H - 26 - h, 4, h);
-    ctx.fillStyle = '#e8a33a';
+  ctx.fillStyle = 'rgba(18,22,32,0.22)';
+  ctx.fillText(name, cx + 4, 152);
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = '#f3efe5';
+  ctx.strokeText(name, cx, 148);
+  ctx.fillStyle = '#172038';
+  ctx.fillText(name, cx, 148);
+
+  // Quiet Portuguese epitaph banner line + flanking diamonds.
+  ctx.font = '700 26px "Barlow Condensed", "Arial Narrow", sans-serif';
+  const lineW = ctx.measureText(MURAL_LINE).width;
+  ctx.fillStyle = '#7b2220';
+  ctx.fillText(MURAL_LINE, cx, 206);
+  ctx.fillStyle = 'rgba(123,34,32,0.7)';
+  for (const s of [-1, 1]) {
+    const dx = cx + s * (lineW * 0.5 + 16);
     ctx.beginPath();
-    ctx.ellipse(x, H - 26 - h - 11, 5, 10, 0, 0, Math.PI * 2);
+    ctx.moveTo(dx, 202); ctx.lineTo(dx + 4, 206); ctx.lineTo(dx, 210); ctx.lineTo(dx - 4, 206);
+    ctx.closePath();
     ctx.fill();
   }
-  // Weather: grime specks, a couple of rain streaks, the paint flaking at the edges.
-  for (let i = 0; i < 170; i++) {
-    ctx.fillStyle = `rgba(40,32,24,${(0.05 + rnd() * 0.13).toFixed(2)})`;
+
+  // Subtle painted sill + three quiet vigil candles with layered amber/cream flames & warm aura.
+  ctx.fillStyle = 'rgba(32,28,24,0.22)';
+  ctx.fillRect(cx - 88, H - 35, 176, 4);
+  for (const dx of [-48, 0, 48]) {
+    const x = cx + dx;
+    const ch = dx === 0 ? 38 : 28;
+    const topY = H - 35 - ch;
+    const glow = ctx.createRadialGradient(x, topY - 10, 2, x, topY - 10, 22);
+    glow.addColorStop(0, 'rgba(248,186,78,0.42)');
+    glow.addColorStop(1, 'rgba(248,186,78,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, topY - 10, 22, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#f1ebdc';
+    ctx.fillRect(x - 7, topY, 14, ch);
+    ctx.fillStyle = 'rgba(60,44,28,0.28)';
+    ctx.fillRect(x + 2.5, topY, 4.5, ch);
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.fillRect(x - 5.5, topY, 2.5, ch * 0.7);
+    ctx.fillStyle = '#241c14';
+    ctx.fillRect(x - 0.8, topY - 4, 1.6, 4);
+    ctx.fillStyle = '#e4922e';
+    ctx.beginPath();
+    ctx.ellipse(x, topY - 10, 4.6, 8.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff2be';
+    ctx.beginPath();
+    ctx.ellipse(x, topY - 8.5, 2.1, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Authentic weathering: grime specks, subtle vertical rain streaks, chipped plaster edges.
+  for (let i = 0; i < 180; i++) {
+    ctx.fillStyle = `rgba(38,30,22,${(0.04 + rnd() * 0.12).toFixed(2)})`;
     ctx.fillRect(ox + rnd() * W, rnd() * H, 1 + rnd() * 3, 1 + rnd() * 3);
   }
-  for (let i = 0; i < 7; i++) {
-    const x = ox + 20 + rnd() * (W - 40);
+  for (let i = 0; i < 8; i++) {
+    const x = ox + 18 + rnd() * (W - 36);
     const g = ctx.createLinearGradient(x, 0, x, H);
-    g.addColorStop(0, 'rgba(50,40,30,0.2)');
-    g.addColorStop(1, 'rgba(50,40,30,0)');
+    g.addColorStop(0, 'rgba(46,36,26,0.2)');
+    g.addColorStop(1, 'rgba(46,36,26,0)');
     ctx.fillStyle = g;
-    ctx.fillRect(x, 0, 2 + rnd() * 2, H * (0.4 + rnd() * 0.5));
+    ctx.fillRect(x, 0, 1.8 + rnd() * 2.4, H * (0.35 + rnd() * 0.52));
   }
   ctx.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 42; i++) {
     const side = rnd() < 0.5;
-    ctx.fillRect(side ? ox + 6 + rnd() * 26 : ox + W - 32 + rnd() * 26, rnd() * H, 3 + rnd() * 8, 2 + rnd() * 6);
+    ctx.fillRect(side ? ox + 5 + rnd() * 22 : ox + W - 27 + rnd() * 22, rnd() * H, 3 + rnd() * 7, 2 + rnd() * 5);
   }
   ctx.restore();
 }
@@ -251,7 +339,7 @@ function muralGeometry(spots: readonly MuralSpot[], n: number): THREE.BufferGeom
 
 // ------------------------------------------------------------------ the kombi
 
-/** Boxes with colour and a blinker flag, for one merged mesh. */
+/** Boxes & tapered wheels with colour and a blinker flag, for one merged mesh. */
 class BlinkBuilder {
   pos: number[] = [];
   nor: number[] = [];
@@ -267,13 +355,42 @@ class BlinkBuilder {
       [[-1, 0, 0], [x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0]],
     ];
     for (const [n, q] of faces) {
-      const shade = n[1] > 0 ? 1 : n[1] < 0 ? 0.5 : 0.85;
+      const shade = n[1] > 0 ? 1 : n[1] < 0 ? 0.5 : 0.86;
       for (const k of [0, 1, 2, 0, 2, 3]) {
         this.pos.push(q[k * 3], q[k * 3 + 1], q[k * 3 + 2]);
         this.nor.push(n[0], n[1], n[2]);
         this.col.push(color.r * shade, color.g * shade, color.b * shade);
         this.blink.push(blink);
       }
+    }
+  }
+  /** 8-sided cylindrical wheel along Z axis for authentic rounded tyres & hubcaps. */
+  wheel(cx: number, cy: number, z0: number, z1: number, rx: number, ry: number, color: THREE.Color): void {
+    const seg = 8;
+    const pts: Array<[number, number]> = [];
+    for (let i = 0; i < seg; i++) {
+      const a = (i / seg) * Math.PI * 2 + Math.PI / seg;
+      pts.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
+    }
+    const push = (x: number, y: number, z: number, nx: number, ny: number, nz: number, shade: number) => {
+      this.pos.push(x, y, z);
+      this.nor.push(nx, ny, nz);
+      this.col.push(color.r * shade, color.g * shade, color.b * shade);
+      this.blink.push(0);
+    };
+    for (let i = 0; i < seg; i++) {
+      const [ax, ay] = pts[i];
+      const [bx, by] = pts[(i + 1) % seg];
+      // Outer tread
+      const mx = (ax + bx) * 0.5 - cx, my = (ay + by) * 0.5 - cy;
+      const ml = Math.hypot(mx, my) || 1;
+      const nx = mx / ml, ny = my / ml;
+      const sh = 0.65 + 0.3 * Math.max(0, ny);
+      push(ax, ay, z1, nx, ny, 0, sh); push(bx, by, z1, nx, ny, 0, sh); push(bx, by, z0, nx, ny, 0, sh);
+      push(ax, ay, z1, nx, ny, 0, sh); push(bx, by, z0, nx, ny, 0, sh); push(ax, ay, z0, nx, ny, 0, sh);
+      // Side caps (+Z, -Z)
+      push(cx, cy, z1, 0, 0, 1, 0.88); push(ax, ay, z1, 0, 0, 1, 0.88); push(bx, by, z1, 0, 0, 1, 0.88);
+      push(cx, cy, z0, 0, 0, -1, 0.75); push(bx, by, z0, 0, 0, -1, 0.75); push(ax, ay, z0, 0, 0, -1, 0.75);
     }
   }
   geometry(): THREE.BufferGeometry {
@@ -286,51 +403,155 @@ class BlinkBuilder {
   }
 }
 
-/** A tired kombi, long axis along X, parked; sliding door open on the street side, the load gone. */
+/**
+ * Tired two-tone split-window Brazilian Kombi, long axis along X (front = +X), parked on the asfalto;
+ * steel roof rack, tinted split windshield, subtle rust trim, open street-side door, hazard blinkers going.
+ */
 function kombiGeometry(): THREE.BufferGeometry {
   const b = new BlinkBuilder();
   const L = 0.72; // half length (≈ 4.3 m)
   const Wd = 0.29; // half width
-  const white = new THREE.Color('#d9d2c2');
-  const body = new THREE.Color('#6f8a7a');
-  const rust = new THREE.Color('#6b4a32');
-  const glass = new THREE.Color('#1a2026');
-  const tyre = new THREE.Color('#151515');
-  const dark = new THREE.Color('#0d0f12');
-  const cardboard = new THREE.Color('#8a6a45');
-  // Lower body (faded green), upper (dirty white), roof.
-  b.box(-L, 0.1, -Wd, L, 0.36, Wd, body);
-  b.box(-L + 0.02, 0.36, -Wd + 0.01, L - 0.04, 0.6, Wd - 0.01, white);
-  b.box(-L + 0.06, 0.6, -Wd + 0.03, L - 0.08, 0.63, Wd - 0.03, white);
-  // Rust along the sills and the wheel arches.
-  b.box(-L - 0.003, 0.1, -Wd - 0.003, L + 0.003, 0.14, Wd + 0.003, rust);
-  // Windscreen (front = +X), side windows, rear window.
-  b.box(L - 0.045, 0.39, -Wd + 0.04, L - 0.035, 0.57, Wd - 0.04, glass);
-  for (const z of [-Wd - 0.004, Wd + 0.004]) {
-    for (const x0 of [-0.58, -0.3, -0.02, 0.3]) b.box(x0, 0.4, z - 0.006, x0 + 0.22, 0.56, z + 0.006, glass);
+  const cream = new THREE.Color('#dbd3c1');
+  const creamShade = new THREE.Color('#c2baa8');
+  const body = new THREE.Color('#5f7d6e');
+  const rust = new THREE.Color('#6f472d');
+  const rustHi = new THREE.Color('#825437');
+  const glass = new THREE.Color('#1d2c36');
+  const glassGlint = new THREE.Color('#354f5e');
+  const tyre = new THREE.Color('#141517');
+  const chrome = new THREE.Color('#a6acb3');
+  const rackWood = new THREE.Color('#7a5b3b');
+  const dark = new THREE.Color('#0c0e11');
+  const lamp = new THREE.Color('#d9d4c2');
+  const tail = new THREE.Color('#8c221b');
+  const amber = new THREE.Color('#ffb347');
+  const cardboard = new THREE.Color('#8d6c46');
+  const tarp = new THREE.Color('#3b556e');
+
+  // Lower body (sun-bleached coastal green), upper greenhouse (weathered cream), stepped domed roof crown.
+  b.box(-L, 0.11, -Wd, L, 0.36, Wd, body);
+  b.box(-L + 0.015, 0.36, -Wd + 0.008, L - 0.025, 0.59, Wd - 0.008, cream);
+  // Dripping rain-gutter belt molding
+  b.box(-L + 0.006, 0.584, -Wd - 0.004, L - 0.012, 0.602, Wd + 0.004, rust);
+  // Rounded stepped roof cap
+  b.box(-L + 0.045, 0.60, -Wd + 0.024, L - 0.05, 0.634, Wd - 0.024, cream);
+  b.box(-L + 0.09, 0.634, -Wd + 0.058, L - 0.10, 0.652, Wd - 0.058, creamShade);
+  // Subtle chrome-grey beltline trim separating lower teal from cream upper
+  b.box(-L - 0.003, 0.348, -Wd - 0.004, L + 0.004, 0.365, Wd + 0.004, chrome);
+
+  // Authentic rust along rocker sills, rear quarter, and front brow
+  b.box(-L - 0.004, 0.105, -Wd - 0.004, L + 0.004, 0.145, Wd + 0.004, rust);
+  b.box(-L - 0.005, 0.145, Wd - 0.002, -0.52, 0.185, Wd + 0.005, rustHi);
+  b.box(0.32, 0.145, -Wd - 0.005, 0.54, 0.175, -Wd + 0.002, rustHi);
+
+  // Iconic split-window tinted front windshield (+X) with painted center divider bar & brow visor
+  for (const [z0, z1] of [[-Wd + 0.036, -0.014], [0.014, Wd - 0.036]] as const) {
+    b.box(L - 0.032, 0.398, z0, L - 0.018, 0.562, z1, glass);
+    // Subtle diagonal-feel upper sky reflection tint band
+    b.box(L - 0.020, 0.515, z0 + 0.012, L - 0.015, 0.554, z1 - 0.024, glassGlint);
   }
-  b.box(-L - 0.006, 0.4, -Wd + 0.06, -L + 0.004, 0.55, Wd - 0.06, glass);
-  // The sliding door, open: a dark gap on the street side (+Z), the door pushed back over the rear.
-  b.box(-0.08, 0.12, Wd - 0.01, 0.3, 0.58, Wd + 0.002, dark);
-  b.box(-0.42, 0.12, Wd + 0.01, -0.04, 0.58, Wd + 0.035, white);
-  // Bumpers, the VW-ish nose panel.
-  b.box(L - 0.02, 0.13, -Wd - 0.01, L + 0.02, 0.18, Wd + 0.01, white);
-  b.box(-L - 0.02, 0.13, -Wd - 0.01, -L + 0.02, 0.18, Wd + 0.01, white);
-  b.box(L - 0.02, 0.22, -0.12, L + 0.004, 0.34, 0.12, white);
-  // Wheels (blocky, tyres), one front tyre flat.
-  for (const x of [-0.46, 0.46]) {
-    for (const z of [-Wd + 0.02, Wd - 0.06]) {
-      const flat = x > 0 && z > 0 ? 0.04 : 0;
-      b.box(x - 0.11, 0, z - 0.005, x + 0.11, 0.2 - flat, z + 0.045, tyre);
+  b.box(L - 0.030, 0.392, -0.014, L - 0.016, 0.57, 0.014, cream); // center split pillar
+  b.box(L - 0.025, 0.578, -Wd + 0.02, L + 0.032, 0.594, Wd - 0.02, creamShade); // steel sun visor brow
+
+  // Classic two-tone stepped V-nose panel + blank circular emblem ring (zero real-world trademarks)
+  b.box(L - 0.012, 0.27, -0.22, L + 0.006, 0.352, 0.22, cream);
+  b.box(L - 0.012, 0.215, -0.14, L + 0.006, 0.272, 0.14, cream);
+  b.box(L - 0.008, 0.175, -0.06, L + 0.006, 0.218, 0.06, cream);
+  b.box(L + 0.004, 0.275, -0.042, L + 0.013, 0.342, 0.042, chrome);
+  b.box(L + 0.008, 0.288, -0.028, L + 0.015, 0.329, 0.028, body);
+  // Front air-intake brow grille right above windshield? Classic mid-panel nose grille slit
+  b.box(L - 0.026, 0.564, -0.14, L - 0.016, 0.578, 0.14, dark);
+
+  // Twin round headlights & front/rear license plate bars
+  for (const hz of [-0.19, 0.19]) {
+    b.box(L - 0.004, 0.20, hz - 0.044, L + 0.012, 0.282, hz + 0.044, chrome);
+    b.box(L + 0.006, 0.21, hz - 0.034, L + 0.016, 0.272, hz + 0.034, lamp);
+  }
+  b.box(L + 0.016, 0.125, -0.072, L + 0.024, 0.165, 0.072, chrome);
+  b.box(-L - 0.024, 0.195, -0.068, -L - 0.014, 0.235, 0.068, chrome);
+
+  // Side windows (4 bay panes per flank with subtle specular bar) + rear window + rear engine intake louvres
+  for (const z of [-Wd - 0.002, Wd + 0.002]) {
+    for (const x0 of [-0.57, -0.29, -0.01, 0.30]) {
+      b.box(x0, 0.402, z - 0.008, x0 + 0.22, 0.558, z + 0.008, glass);
+      b.box(x0 + 0.015, 0.525, z - 0.010, x0 + 0.16, 0.550, z + 0.010, glassGlint);
+    }
+    // Engine cooling louvre slats on rear flank
+    for (let li = 0; li < 4; li++) {
+      const ly = 0.21 + li * 0.024;
+      b.box(-0.66, ly, z - 0.008, -0.51, ly + 0.011, z + 0.008, dark);
     }
   }
-  // Hazard blinkers: two front, two rear corners.
-  for (const x of [L + 0.005, -L - 0.012]) {
-    for (const z of [-Wd + 0.02, Wd - 0.07]) b.box(x - 0.007, 0.25, z, x + 0.007, 0.3, z + 0.05, new THREE.Color('#ffb347'), 1);
+  b.box(-L - 0.004, 0.408, -Wd + 0.065, -L + 0.008, 0.548, Wd - 0.065, glass);
+  // Subtle wing mirrors
+  for (const s of [-1, 1]) {
+    const mz = s * (Wd + 0.036);
+    b.box(0.47, 0.40, s * Wd, 0.49, 0.415, mz, chrome);
+    b.box(0.46, 0.41, mz - 0.016, 0.49, 0.465, mz + 0.016, dark);
   }
-  // What's left of the load, dumped on the asfalto by the door.
-  b.box(0.0, 0, Wd + 0.1, 0.16, 0.1, Wd + 0.24, cardboard);
-  b.box(0.18, 0, Wd + 0.06, 0.3, 0.07, Wd + 0.18, cardboard.clone().multiplyScalar(0.85));
+
+  // Open street-side cargo door (+Z): dark recessed cabin interior with empty wooden floor + door slid back
+  b.box(-0.08, 0.13, Wd - 0.04, 0.29, 0.575, Wd + 0.012, dark);
+  b.box(-0.07, 0.13, Wd - 0.04, 0.28, 0.155, Wd + 0.004, rackWood);
+  b.box(-0.44, 0.125, Wd + 0.014, -0.05, 0.578, Wd + 0.036, body);
+  b.box(-0.44, 0.36, Wd + 0.014, -0.05, 0.578, Wd + 0.038, cream);
+  b.box(-0.39, 0.405, Wd + 0.024, -0.10, 0.552, Wd + 0.042, glass);
+
+  // Tubular steel roof rack (bagageiro) with 6 wooden slats, perimeter rail, 6 gutter legs & rolled tarp bundle
+  const ry = 0.688;
+  const rx0 = -0.54, rx1 = 0.38, rz0 = -Wd + 0.05, rz1 = Wd - 0.05;
+  for (const px of [rx0 + 0.04, -0.08, rx1 - 0.04]) {
+    for (const pz of [rz0, rz1]) {
+      b.box(px - 0.01, 0.60, pz - 0.01, px + 0.01, ry + 0.022, pz + 0.01, chrome);
+    }
+  }
+  b.box(rx0, ry + 0.016, rz0 - 0.008, rx1, ry + 0.030, rz0 + 0.008, chrome);
+  b.box(rx0, ry + 0.016, rz1 - 0.008, rx1, ry + 0.030, rz1 + 0.008, chrome);
+  b.box(rx0 - 0.008, ry + 0.016, rz0, rx0 + 0.008, ry + 0.030, rz1, chrome);
+  b.box(rx1 - 0.008, ry + 0.016, rz0, rx1 + 0.008, ry + 0.030, rz1, chrome);
+  for (let si = 0; si < 6; si++) {
+    const sx = rx0 + 0.06 + (si / 5) * (rx1 - rx0 - 0.12);
+    b.box(sx - 0.022, ry - 0.008, rz0 + 0.008, sx + 0.022, ry + 0.006, rz1 - 0.008, rackWood);
+  }
+  // Strapped folded blue tarp roll sitting on the rear of the bagageiro
+  b.box(-0.46, ry + 0.006, -0.15, -0.14, ry + 0.072, 0.08, tarp);
+  b.box(-0.40, ry + 0.004, -0.156, -0.38, ry + 0.076, 0.086, dark);
+  b.box(-0.22, ry + 0.004, -0.156, -0.20, ry + 0.076, 0.086, dark);
+
+  // Wrapped front & rear steel bumpers with dark rubber end caps
+  for (const bx of [L - 0.01, -L - 0.022]) {
+    b.box(bx, 0.118, -Wd - 0.018, bx + 0.032, 0.174, Wd + 0.018, creamShade);
+    b.box(bx - 0.002, 0.126, -Wd - 0.022, bx + 0.034, 0.166, -Wd + 0.015, dark);
+    b.box(bx - 0.002, 0.126, Wd - 0.015, bx + 0.034, 0.166, Wd + 0.022, dark);
+  }
+
+  // Recessed wheel arches + 8-sided rounded tyres + classic painted/chrome hubcaps (front-right tyre flat)
+  for (const x of [-0.45, 0.45]) {
+    for (const s of [-1, 1]) {
+      const flat = x > 0 && s > 0;
+      const ryW = flat ? 0.076 : 0.105;
+      const wz0 = s > 0 ? Wd - 0.056 : -Wd - 0.004;
+      const wz1 = s > 0 ? Wd + 0.004 : -Wd + 0.056;
+      b.box(x - 0.128, 0.095, wz0 - 0.004, x + 0.128, 0.228, wz1 + 0.004, dark);
+      b.wheel(x, ryW, wz0, wz1, 0.108, ryW, tyre);
+      const hz0 = s > 0 ? wz1 - 0.002 : wz0 - 0.010;
+      const hz1 = s > 0 ? wz1 + 0.010 : wz0 + 0.002;
+      b.wheel(x, ryW, hz0, hz1, 0.054, ryW * 0.54, chrome);
+    }
+  }
+
+  // Rear red tail lamp lenses + glowing amber hazard blinkers (2 front high-mount bullets, 2 rear corners)
+  for (const z of [-Wd + 0.025, Wd - 0.068]) {
+    b.box(-L - 0.012, 0.20, z, -L + 0.002, 0.246, z + 0.042, tail);
+    b.box(-L - 0.014, 0.248, z, -L + 0.002, 0.296, z + 0.044, amber, 1);
+    b.box(L + 0.002, 0.305, z, L + 0.018, 0.348, z + 0.044, amber, 1);
+  }
+
+  // What's left of the load, dumped on the asfalto beside the open cargo door (within safe offset).
+  b.box(0.0, 0, Wd + 0.09, 0.16, 0.105, Wd + 0.23, cardboard);
+  b.box(0.01, 0.102, Wd + 0.10, 0.15, 0.112, Wd + 0.22, dark); // opened box top flaps
+  b.box(0.18, 0, Wd + 0.06, 0.30, 0.072, Wd + 0.18, cardboard.clone().multiplyScalar(0.84));
+  b.box(-0.14, 0, Wd + 0.11, -0.04, 0.052, Wd + 0.20, cardboard.clone().multiplyScalar(0.76));
   return b.geometry();
 }
 
