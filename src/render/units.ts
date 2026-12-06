@@ -8,6 +8,13 @@ import { ANIM, CROUCH_AIM_OFFSET, FLAG, humanoidGeometry, MUZZLE, patchHumanoid 
 const MAX = 96;
 const tmpA = new THREE.Vector3();
 const tmpB = new THREE.Vector3();
+const tmpM = new THREE.Matrix4();
+const tmpQ = new THREE.Quaternion();
+const tmpUp = new THREE.Vector3(0, 1, 0);
+const tmpZero = new THREE.Vector3(0, 0, 0);
+const tmpScl = new THREE.Vector3();
+const tmpPos = new THREE.Vector3();
+const tmpCol = new THREE.Color();
 
 /** Interpolated world position of a soldier's feet. */
 export function soldierPos(b: Battle, s: Soldier, alpha: number, coords: Coords, out: THREE.Vector3): THREE.Vector3 {
@@ -37,14 +44,76 @@ interface Look {
   h: number;
 }
 
-/** The heroes stand out by clothes and build, never by a glow (design bible §13). */
-const HERO_LOOKS: Record<string, Omit<Look, 'flags'> & { flags: number }> = {
-  gato: { skin: new THREE.Color('#8d5a3b'), shirt: new THREE.Color('#d6b23c'), shorts: new THREE.Color('#202429'), flags: FLAG.CAP | FLAG.CAP_BACK | FLAG.REGATA, w: 0.9, h: 0.97 },
-  mira: { skin: new THREE.Color('#6e4329'), shirt: new THREE.Color('#5b5f66'), shorts: new THREE.Color('#2b3a55'), flags: FLAG.PONYTAIL, w: 0.92, h: 0.94 },
-  muralha: { skin: new THREE.Color('#4f2f1f'), shirt: new THREE.Color('#1d1f22'), shorts: new THREE.Color('#3a3a32'), flags: FLAG.VEST, w: 1.16, h: 1.04 },
-  tubarao: { skin: new THREE.Color('#b07b55'), shirt: new THREE.Color('#e4e1da'), shorts: new THREE.Color('#2f6b45'), flags: FLAG.CAP, w: 1.0, h: 1.0 },
+/** The heroes stand out by clothes, headwear and build, never by a glow (design bible §13). */
+const HERO_LOOKS: Record<string, Look> = {
+  // Gato (19, Beco da Pipa): lean laje-jumper in mustard-gold regata, dark tactel shorts, backward cap & sneakers
+  gato: {
+    skin: new THREE.Color('#8d5a3b'),
+    shirt: new THREE.Color('#e0b83e'),
+    shorts: new THREE.Color('#1c2026'),
+    flags: FLAG.CAP | FLAG.CAP_BACK | FLAG.REGATA | FLAG.SNEAKER,
+    w: 0.9,
+    h: 0.97,
+  },
+  // Mira (24, Escadão): composed marksman in muted eucalyptus-slate top, indigo denim, ponytail & sneakers
+  mira: {
+    skin: new THREE.Color('#6a3f26'),
+    shirt: new THREE.Color('#63706a'),
+    shorts: new THREE.Color('#253754'),
+    flags: FLAG.PONYTAIL | FLAG.SNEAKER,
+    w: 0.91,
+    h: 0.95,
+  },
+  // Muralha (31, Largo da Boca): broad immovable anchor in washed charcoal tee, khaki cargo, heavy plate carrier & boots
+  muralha: {
+    skin: new THREE.Color('#4a2b1c'),
+    shirt: new THREE.Color('#24272c'),
+    shorts: new THREE.Color('#4c493b'),
+    flags: FLAG.VEST | FLAG.SNEAKER,
+    w: 1.18,
+    h: 1.05,
+  },
+  // Tubarão (22, Caixa d'Água): proud striker in crisp off-white jersey, deep emerald shorts, forward cap & clean sneakers
+  tubarao: {
+    skin: new THREE.Color('#b47e57'),
+    shirt: new THREE.Color('#ebe7df'),
+    shorts: new THREE.Color('#23614a'),
+    flags: FLAG.CAP | FLAG.SNEAKER,
+    w: 1.03,
+    h: 1.01,
+  },
 };
-const SHORTS = ['#2b3a55', '#1d1f22', '#7a6a4f', '#4a4d52', '#34425e', '#5b4a3a'].map((c) => new THREE.Color(c));
+
+/** Broadened authentic Rio street clothing palette (muted everyday cotton/tactel; faction colour stays on ground rings). */
+const SKINS = [
+  '#4a2b1c', '#5d3724', '#6e4329', '#7f4f33', '#8d5a3b', '#a8724e', '#be8b67',
+].map((c) => new THREE.Color(c));
+
+const SHIRTS = [
+  '#dcd8cf', // washed white tee
+  '#23262b', // faded black cotton
+  '#62666d', // heather grey
+  '#2c3c56', // dusty navy
+  '#cbb44f', // sun-bleached mustard
+  '#356849', // eucalyptus green
+  '#7e322e', // faded wine / brick
+  '#c7bfa9', // warm bone / sand
+  '#415c67', // weathered coastal teal
+  '#565d47', // washed olive drab
+  '#9c6844', // dusty terracotta
+  '#4c5670', // faded denim-slate
+].map((c) => new THREE.Color(c));
+
+const SHORTS = [
+  '#2b3a55', // dark denim
+  '#1c1f24', // black tactel
+  '#76674e', // khaki cargo
+  '#474b52', // graphite nylon
+  '#34435f', // rinsed indigo
+  '#584838', // earth chino
+  '#3c4438', // muted olive cargo
+  '#615f59', // faded stone grey
+].map((c) => new THREE.Color(c));
 
 /**
  * Instanced soldiers: one procedural humanoid mesh for everybody (posed in the vertex shader) and the faction
@@ -92,13 +161,21 @@ export class UnitsView {
       m.count = 0;
       this.group.add(m);
     }
-    // Everyday clothes for the rank and file: bermudas, T-shirts or regatas, some bonés (design bible §13).
+    // Everyday clothes for the rank and file: bermudas, T-shirts or regatas, chinelos or sneakers, bonés (design bible §13).
     const r = visRng(99);
     for (let i = 0; i < 1024; i++) {
       let flags = 0;
-      if (r() < 0.35) flags |= FLAG.CAP | (r() < 0.3 ? FLAG.CAP_BACK : 0);
-      if (r() < 0.3) flags |= FLAG.REGATA;
-      this.looks.push({ skin: pick(PAL.skin, r), shirt: pick(PAL.cloth, r), shorts: pick(SHORTS, r), flags, w: 0.95 + r() * 0.12, h: 0.96 + r() * 0.08 });
+      if (r() < 0.36) flags |= FLAG.CAP | (r() < 0.34 ? FLAG.CAP_BACK : 0);
+      if (r() < 0.32) flags |= FLAG.REGATA;
+      if (r() < 0.45) flags |= FLAG.SNEAKER;
+      this.looks.push({
+        skin: pick(SKINS, r),
+        shirt: pick(SHIRTS, r),
+        shorts: pick(SHORTS, r),
+        flags,
+        w: 0.94 + r() * 0.13,
+        h: 0.95 + r() * 0.09,
+      });
       this.phase[i] = r() * 6.28;
     }
   }
@@ -118,9 +195,14 @@ export class UnitsView {
     const base = this.looks[s.id % this.looks.length];
     const hero = s.hero ? HERO_LOOKS[s.hero.id] : undefined;
     if (hero) return hero;
-    // Contenção and Barricadeiro wear the colete.
-    const vest = s.kit.id === 'contencao' || s.kit.id === 'barricadeiro' ? FLAG.VEST : 0;
-    return { ...base, flags: base.flags | vest };
+    // Contenção and Barricadeiro wear the plate carrier (colete) and sturdy footwear; Barricadeiro reads broader.
+    const heavy = s.kit.id === 'barricadeiro';
+    const vest = s.kit.id === 'contencao' || heavy ? FLAG.VEST | FLAG.SNEAKER : 0;
+    return {
+      ...base,
+      flags: base.flags | vest,
+      w: heavy ? base.w * 1.07 : s.kit.id === 'olheiro' ? base.w * 0.94 : base.w,
+    };
   }
 
   /** What the body is doing, for the shader. */
@@ -150,29 +232,22 @@ export class UnitsView {
   sync(b: Battle, alpha: number, viewer: Side | null, time: number): void {
     const dt = this.lastTime < 0 ? 0 : Math.max(0, Math.min(0.1, time - this.lastTime));
     this.lastTime = time;
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
-    const zero = new THREE.Vector3(0, 0, 0);
-    const scl = new THREE.Vector3();
-    const pos = new THREE.Vector3();
-    const c = new THREE.Color();
     let n = 0;
     for (const s of b.soldiers) {
       if (n >= MAX) break;
       if (viewer && s.side !== viewer && s.status === 'dead' && b.spotted[viewer][s.id]) this.seenDead.add(s.id);
       const i = n++;
       if (!this.visible(b, s, viewer)) {
-        m.compose(zero, q, zero);
-        this.body.setMatrixAt(i, m);
-        this.ring.setMatrixAt(i, m);
+        tmpM.compose(tmpZero, tmpQ, tmpZero);
+        this.body.setMatrixAt(i, tmpM);
+        this.ring.setMatrixAt(i, tmpM);
         continue;
       }
-      soldierPos(b, s, alpha, this.coords, pos);
-      q.setFromAxisAngle(up, Math.atan2(s.fx, -s.fy));
+      soldierPos(b, s, alpha, this.coords, tmpPos);
+      tmpQ.setFromAxisAngle(tmpUp, Math.atan2(s.fx, -s.fy));
       const lk = this.look(s);
-      m.compose(pos, q, scl.set(lk.w, lk.h, lk.w));
-      this.body.setMatrixAt(i, m);
+      tmpM.compose(tmpPos, tmpQ, tmpScl.set(lk.w, lk.h, lk.w));
+      this.body.setMatrixAt(i, tmpM);
       const a = this.anim(b, s);
       const ph = (this.phase[s.id % 1024] += dt * a.rate);
       this.aAnim.setXYZW(i, a.state, ph, KIT_GEAR[s.kit.id] ?? 0, lk.flags);
@@ -184,14 +259,14 @@ export class UnitsView {
       // ring: faction on the ground (UI, not cloth); bigger for heroes, white when selected, pulsing red when downed
       const hero = !!s.hero;
       const sel = s.squad === this.selectedSquad;
-      const rs = hero ? 1.3 : 1;
-      if (s.status === 'dead') m.compose(zero, q, zero);
-      else m.compose(tmpA.copy(pos).add(new THREE.Vector3(0, 0.035, 0)), q, scl.set(rs, 1, rs));
-      this.ring.setMatrixAt(i, m);
-      if (s.status === 'downed') c.setRGB(1, 0.15, 0.1).multiplyScalar(0.6 + 0.4 * Math.abs(Math.sin(time * 6)));
-      else if (sel) c.setRGB(1, 1, 1);
-      else c.copy(s.side === 'atk' ? PAL.atk : PAL.def).multiplyScalar(hero ? 1.35 : 1);
-      this.ring.setColorAt(i, c);
+      const rs = hero ? 1.32 : 1;
+      if (s.status === 'dead') tmpM.compose(tmpZero, tmpQ, tmpZero);
+      else tmpM.compose(tmpA.set(tmpPos.x, tmpPos.y + 0.035, tmpPos.z), tmpQ, tmpScl.set(rs, 1, rs));
+      this.ring.setMatrixAt(i, tmpM);
+      if (s.status === 'downed') tmpCol.setRGB(1, 0.15, 0.1).multiplyScalar(0.6 + 0.4 * Math.abs(Math.sin(time * 6)));
+      else if (sel) tmpCol.setRGB(1, 1, 1);
+      else tmpCol.copy(s.side === 'atk' ? PAL.atk : PAL.def).multiplyScalar(hero ? 1.35 : 1);
+      this.ring.setColorAt(i, tmpCol);
     }
     for (const mesh of [this.body, this.ring]) {
       mesh.count = n;

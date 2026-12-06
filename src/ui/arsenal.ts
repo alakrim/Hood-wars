@@ -42,7 +42,11 @@ export function showArsenalModal(
   };
 
   const renderWeaponCard = (w: WeaponRecord) => {
-    const mySquads = morro.squads.filter((sq) => sq.faction === faction && sq.kit !== 'olheiro');
+    const model = WEAPON_MODELS[w.modelId];
+    const mySquads = morro.squads.filter((sq) =>
+      sq.faction === faction
+      && sq.kit !== 'olheiro'
+      && (!model || model.kits.includes(sq.kit) || w.squadId === sq.id));
     const history = w.owners
       .map((o) =>
         t('arsenal.ownerStep', {
@@ -60,7 +64,8 @@ export function showArsenalModal(
       sel.append(h('option', { value: '' }, t('arsenal.unassigned')));
       for (const sq of mySquads) {
         const sec = sectorDefById(MORRO_LADEIRA_TORTA, sq.sectorId).name;
-        const opt = h('option', { value: sq.id }, `${t(`kit.${sq.kit}`)} · ${sec}`) as HTMLOptionElement;
+        const heroTag = sq.heroes[0] ? ` (${sq.heroes[0].vulgo})` : '';
+        const opt = h('option', { value: sq.id }, `${t(`kit.${sq.kit}`)}${heroTag} · ${sec}`) as HTMLOptionElement;
         if (w.squadId === sq.id) opt.selected = true;
         sel.append(opt);
       }
@@ -78,10 +83,16 @@ export function showArsenalModal(
       equipCtrl = sel;
     }
 
+    const specLine = model
+      ? h('div', { class: 'gun-specs' },
+          h('span', {}, t('arsenal.kits', { kits: model.kits.map((k) => t(`kit.${k}`)).join(', ') })),
+          h('span', {}, t('arsenal.spec', { heat: model.heatBonus, morale: model.legendMorale })))
+      : null;
+
     return h('div', { class: `gun-card ${w.legendary ? 'legend' : ''} ${w.faction === 'seized' ? 'seized' : ''}` },
       h('div', { class: 'gun-top' },
         h('b', {}, w.nickname ? `★ ${w.nickname}` : modelLabel(w.modelId)),
-        h('span', { class: 'serial' }, w.serial)),
+        h('span', { class: 'serial' }, w.legendary ? `${t('arsenal.legendBadge')} · ${w.serial}` : w.serial)),
       art(weaponSvg(w.modelId, {
         legendary: w.legendary,
         seized: w.faction === 'seized',
@@ -90,6 +101,7 @@ export function showArsenalModal(
         stamp: t('arsenal.stamp'),
       })),
       w.nickname ? h('div', { class: 'gun-sub' }, modelLabel(w.modelId)) : null,
+      specLine,
       h('div', { class: 'gun-stats' }, t('arsenal.stats', { battles: w.battles, shots: w.shots, hits: w.hits })),
       h('div', { class: 'gun-hist' }, history),
       equipCtrl);
@@ -102,7 +114,7 @@ export function showArsenalModal(
     const offers = blackMarketOffers(morro, WEAPON_MODELS);
     const cash = morro.factions[faction].cash;
 
-    const tabs = h('div', { class: 'seg', style: 'margin-bottom:10px' },
+    const tabs = h('div', { class: 'seg', style: 'margin-bottom:8px' },
       h('button', { class: tab === 'own' ? 'on' : '', onclick: () => { tab = 'own'; render(); } }, `${t('arsenal.tab.wall')} (${ownList.length})`),
       h('button', { class: tab === 'market' ? 'on' : '', onclick: () => { tab = 'market'; render(); } }, t('arsenal.tab.market')),
       h('button', { class: tab === 'seized' ? 'on' : '', onclick: () => { tab = 'seized'; render(); } }, `${t('arsenal.tab.seized')} (${seizedList.length})`),
@@ -110,13 +122,14 @@ export function showArsenalModal(
 
     const body = h('div', { class: 'gun-grid' });
     if (tab === 'own') {
+      body.append(h('div', { class: 'note modal-note', style: 'grid-column:1/-1;margin:0 0 2px' }, t('arsenal.wallNote')));
       if (ownList.length === 0) body.append(h('div', { class: 'note' }, t('arsenal.empty')));
       for (const w of ownList) body.append(renderWeaponCard(w));
     } else if (tab === 'seized') {
       if (seizedList.length === 0) body.append(h('div', { class: 'note' }, t('arsenal.noSeized')));
       for (const w of seizedList) body.append(renderWeaponCard(w));
     } else {
-      body.append(h('div', { class: 'note', style: 'grid-column:1/-1;margin:0 0 6px' }, t('arsenal.marketHint', { cash, heat: morro.atencao })));
+      body.append(h('div', { class: 'note modal-note', style: 'grid-column:1/-1;margin:0 0 2px' }, t('arsenal.marketHint', { cash, heat: morro.atencao })));
       const hubSector =
         Object.values(morro.sectors).find((s) => s.owner === faction)?.id ?? 'boca-sul';
       const hubName = sectorDefById(MORRO_LADEIRA_TORTA, hubSector).name;
@@ -127,7 +140,9 @@ export function showArsenalModal(
           h('div', { class: 'gun-card market' },
             h('div', { class: 'gun-top' }, h('b', {}, modelLabel(o.modelId)), h('span', { class: 'serial' }, `R$ ${o.price}`)),
             art(weaponSvg(o.modelId)),
-            h('div', { class: 'gun-sub' }, t('arsenal.heatBonus', { heat: m.heatBonus, morale: m.legendMorale })),
+            h('div', { class: 'gun-specs' },
+              h('span', {}, t('arsenal.kits', { kits: m.kits.map((k) => t(`kit.${k}`)).join(', ') })),
+              h('span', {}, t('arsenal.heatBonus', { heat: m.heatBonus, morale: m.legendMorale }))),
             h('button', {
               class: 'btn small-btn',
               disabled: !canBuy,
