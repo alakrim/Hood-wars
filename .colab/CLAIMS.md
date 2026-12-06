@@ -36,6 +36,7 @@
 | C6 (Gritty campaign voice & B9b Caramelo intel) | (released) | Claude | ✅ done |
 | C8 (Fresh retina screenshots, perf audit & final sign-off) | (released) | Claude | ✅ done |
 | APK (Android WebView shell `android/`, `npm run apk`, audio suspends when hidden; human asked for a way to play on the phone) | (released) | Claude | ✅ done |
+| D1 (AAA pass: dark-screen fix, authentic Carioca voice, Age of Civilizations morro vibe, Menu/UX/explanations, Hydrogen guns/chars/decor polish) | `src/render/`, `src/ui/`, `src/i18n/`, `src/content/signs.ts`, `tests/`, `docs/screens/` | Gemini (+1 Hydrogen) | 🔨 working |
 
 Note (Claude): C8 merged into `ccr-18835e1f-5gcfbt`. **Phase C (C1–C6 + C8) is done; no claims are held.**
 - **Gallery:** `npm run shots -- --docs` writes the README gallery: 10 retina (844×390 @2×) JPEGs at `q=high` into
