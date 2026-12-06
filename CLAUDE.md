@@ -25,6 +25,7 @@ The tone is heavy and realistic. The game is **Carioca Brazilian Portuguese firs
 | `npm run shots` | Headless screenshots of every screen (incl. `morro`, `arsenal`) at both tiers into `shots/`, with draw calls |
 | `npm run shots -- --docs` | The README gallery: 10 retina (844×390 @2×) JPEGs at `q=high` into `docs/screens/` (`--fight=N` picks the Resenha's night) |
 | `npm run build` | Typecheck + production build + PWA assets to `dist/` |
+| `npm run apk` | Build, then pack `dist/` into `apk/vulgo.apk` (needs JDK 17+, Gradle 8.13+, Android SDK platform 36 + build-tools 35; `--no-build` reuses `dist/`) |
 
 Before committing: `npm run typecheck && npm test`. If you touched kits, combat numbers, the map or plans, also run
 `npm run sim:batch -- 20` and report the matrix.
@@ -114,6 +115,9 @@ src/ui/              app.ts (menu + ?mode=campaign + flows), campaign.ts (3D mor
                      fallback), deploy.ts (Auto-posicionar via `assignTemplate`), battle.ts (HUD, radio + banter,
                      audio + FX, Director Cam, desktop keys, C6 Caramelo intel), labels.ts, result.ts, resenha.ts.
 public/              B11 offline PWA: manifest.webmanifest, sw.js (zero-dep cache worker), icon.svg (vector).
+android/             APK shell: MainActivity.java (one full-screen WebView, no libraries; serves dist/ from the APK's
+                     assets on https://appassets.androidplatform.net; Back = Escape, else to background; notch bars),
+                     icon.svg as an adaptive vector icon. The app skips the service worker on that host.
 ```
 
 **Coordinates:** a cell is 1 world unit (3 m), and a level is 1 unit. World X = cx − w/2, Z = −(cy − h/2), so
@@ -201,10 +205,18 @@ phone-landscape viewport like 844×390 (`locale: 'pt-BR'` to see Carioca).
   `sim:batch` matrix identical to the baseline above. Production build at `q=high` (C8 audit): menu 32 scene draws,
   morro 13, deploy 31, battle 30; service worker `activated`, offline reload boots, 0 console errors, 0 failed
   requests.
+- **Android APK** (`npm run apk`, `android/`): a 0.7 MB debug-signed WebView shell (minSdk 26, targetSdk 36). Checked
+  headless by serving `dist/` exactly as `MainActivity` does: boots with 0 errors, no request leaves the app, no
+  service worker, and Back closes the top window. The audio engine now suspends while the page is hidden (APK and
+  PWA alike).
 
 **Known gaps**
 
-- **Not tested on a real phone:** real-device FPS and audio mix remain unmeasured. Run `?perf=1` and listen.
+- **Not tested on a real phone:** real-device FPS and audio mix remain unmeasured. Run `?perf=1` and listen. The APK
+  has only been verified headless, not on a device.
+- **APK signing:** builds are signed with the building machine's debug key, so an APK from another machine or session
+  can't update an installed one without an uninstall, which wipes the campaign save. A fixed sideload key would fix
+  it, but it hasn't been decided where that key would live.
 - **The Carioca voice** (`src/i18n/voice.pt.ts`) needs a native review.
 - **Portrait** works (campaign panel is a bottom sheet since C4) but stays landscape-first by design.
 - **Optional remaining M1 item:** C7 / B10b (Lajeiro & Granadeiro specialist kits) and ammo counters.

@@ -9,7 +9,10 @@ const app = new App(document.getElementById('stage')!, document.getElementById('
 // Handy for debugging in the browser console.
 (window as unknown as { vulgo: App }).vulgo = app;
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+// The Android APK serves these same files from inside the app (android/): it is offline already, and a worker there
+// would only keep an old build around after an update.
+const inApk = location.hostname === 'appassets.androidplatform.net';
+if ('serviceWorker' in navigator && import.meta.env.PROD && !inApk) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {
       /* offline SW optional when served without scope permissions */

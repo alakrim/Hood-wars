@@ -1,0 +1,32 @@
+// The game ships as ../dist (npm run build), packed as the APK's assets. No Java/Kotlin libraries: one Activity,
+// one WebView. Build it with `npm run apk` from the repo root.
+plugins {
+  id 'com.android.application' version '8.13.0'
+}
+
+def pkg = new groovy.json.JsonSlurper().parse(file('../package.json'))
+
+android {
+  namespace 'app.vulgo.morro'
+  compileSdk 36
+
+  defaultConfig {
+    applicationId 'app.vulgo.morro'
+    minSdk 26
+    targetSdk 36
+    // scripts/apk.mjs passes the commit count, so every build from the main line installs over the last one.
+    versionCode((project.findProperty('vulgoVersionCode') ?: '1') as int)
+    versionName "${pkg.version}${project.findProperty('vulgoVersionSuffix') ?: ''}"
+  }
+
+  sourceSets {
+    main {
+      assets.srcDirs = ['../dist']
+    }
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+}

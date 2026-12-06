@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="noite">#05070D</color>
+
+  <!-- No action bar, no white flash: the noite from the first frame until the WebView paints. -->
+  <style name="Vulgo" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+    <item name="android:windowBackground">@color/noite</item>
+    <item name="android:colorBackground">@color/noite</item>
+    <item name="android:statusBarColor">@color/noite</item>
+    <item name="android:navigationBarColor">@color/noite</item>
+  </style>
+</resources>

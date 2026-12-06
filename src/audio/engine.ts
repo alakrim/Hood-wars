@@ -84,6 +84,17 @@ export class AudioEngine {
     this.shaper = ctx.createWaveShaper();
     this.shaper.curve = this.grit();
     this.startAmbience();
+    // On a phone the morro goes quiet with the screen: home, lock, a call. It comes back with the game; where the
+    // browser wants a fresh tap for that (iOS), the unlock listeners go back on.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        void ctx.suspend();
+        return;
+      }
+      void ctx.resume().finally(() => {
+        if (ctx.state !== 'running') this.installUnlock();
+      });
+    });
   }
 
   /** Resume on the first tap anywhere (for screens reached without a fresh gesture). Idempotent. */

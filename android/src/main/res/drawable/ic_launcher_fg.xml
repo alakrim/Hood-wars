@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- public/icon.svg (512 box) centred in a 768 viewport, so its corners stay inside the launcher's 66 dp safe circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="768"
+    android:viewportHeight="768">
+  <group android:translateX="128" android:translateY="128">
+    <!-- the morro -->
+    <path android:fillColor="#161B26" android:pathData="M56,392 L152,292 L224,292 L288,214 L368,214 L456,392 Z" />
+    <!-- lit windows -->
+    <path android:fillColor="#D65A3A" android:pathData="M132,308 h48 v44 h-48 Z" />
+    <path android:fillColor="#2A3140" android:pathData="M208,256 h54 v58 h-54 Z" />
+    <path android:fillColor="#4B93C9" android:pathData="M304,228 h60 v50 h-60 Z" />
+    <!-- the poste and its sodium lamp -->
+    <path android:fillColor="#9A958A" android:pathData="M278,160 h8 v60 h-8 Z" />
+    <path android:fillColor="#F2A33A" android:pathData="M272,154 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0 Z" />
+    <!-- the V -->
+    <path android:fillColor="#ECE8DF" android:pathData="M132,134 L196,134 L256,312 L316,134 L380,134 L292,386 L220,386 Z" />
+    <!-- the sodium line -->
+    <path android:fillColor="#F2A33A"
+        android:pathData="M60,408 h392 a4,4 0 0 1 4,4 v6 a4,4 0 0 1 -4,4 h-392 a4,4 0 0 1 -4,-4 v-6 a4,4 0 0 1 4,-4 Z" />
+  </group>
+</vector>
