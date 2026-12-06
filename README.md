@@ -10,6 +10,22 @@ A mobile-first, multiplayer, two-layer strategy game set on a fictional Rio hill
 
 📖 **Design bible:** [`docs/GAME_DESIGN.md`](docs/GAME_DESIGN.md)
 
+### Play it on an Android phone
+
+`npm run apk` builds **`apk/vulgo.apk`** (about 0.7 MB). Copy it to the phone, open it, and allow "install unknown
+apps" for whichever app opened it (Files, Drive, Chrome). It plays fully offline, landscape and full screen, and
+saves the campaign on the phone. **Back** closes the open window the way Esc does. With nothing to close, it sends
+the game to the background without quitting, so a fight pauses instead of being lost.
+
+- **What it is:** `android/`, one Activity and one WebView, with no libraries. It runs the same `dist/` build as the
+  web, served from inside the APK on `https://appassets.androidplatform.net`. Nothing is fetched from the network.
+  The launcher icon is `icon.svg` redrawn as an adaptive vector icon, so still no raster files.
+- **What it needs:** JDK 17+, Gradle 8.13+ and the Android SDK (`platforms;android-36`, `build-tools;35.0.0`, with
+  `ANDROID_HOME` set or the SDK in its usual folder).
+- **Updates:** the APK is debug-signed. A newer build installs over the old one, and keeps the saves, only if it
+  was signed with the same key. A build from another machine has a different key, so the phone asks you to uninstall
+  first, and that wipes the saved campaign.
+
 ---
 
 ## Phase C · AA–AAA polish
@@ -182,6 +198,7 @@ npm run dev          # http://localhost:5173. Also served on your LAN: open it o
 | `npm run typecheck` | Typechecks the app, then the sim **without DOM types** (the rules can never touch rendering) |
 | `npm run shots` | Headless screenshots of every screen (`menu`, `morro`, `arsenal`, deploy, slice, closeup, battle) at both graphics levels + draw calls |
 | `npm run build` | Production build + PWA assets (`manifest.webmanifest`, `sw.js`, `icon.svg`) in `dist/` |
+| `npm run apk` | The build above, packed into an Android APK at `apk/vulgo.apk` (see *Play it on an Android phone*) |
 
 URL options:
 - `?mode=campaign` to jump straight into *Um Morro*.
@@ -222,6 +239,7 @@ src/ui/        app, campaign (Um Morro), arsenal (Gun Wall) + weaponSvg (gun art
                battle HUD + radio + desktop keys, push, results, Resenha
 src/i18n/      pt + en UI strings; voice.pt + voice.en (dark/gritty Carioca voice layered on top)
 public/        PWA offline manifest.webmanifest, sw.js, and vector icon.svg
+android/       Android APK shell: MainActivity.java (full-screen WebView serving dist/ from the APK), vector icon
 scripts/       batch.ts (balance), shots.mjs (screens + draw calls)
 ```
 
