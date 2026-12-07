@@ -10,8 +10,9 @@ The tone is heavy and realistic. The game is **Carioca Brazilian Portuguese firs
   designing anything new.
 - **Run guide and code map:** `README.md`.
 - **Status:** M0 · *Uma Laje*, **Phase A · Glow-up**, **Phase B · M1 *Um Morro*** and **Phase C · AA–AAA polish**
-  (C1–C6 + C8 sign-off) are playable and green (built with Gemini leading and Claude co-building through
-  `COLLAB.md`; history in `.colab/`). Next is **M2 · Guerra** (and the optional C7 / B10b specialist kits).
+  (C1–C6 + C8 sign-off), Gemini's **D1** AAA pass and **T1 · *Primeiro Baque*** (the guided first fight) are
+  playable and green (built with Gemini leading and Claude co-building through `COLLAB.md`; history in `.colab/`).
+  Next is **M2 · Guerra** (and the optional C7 / B10b specialist kits).
 
 ## Commands
 
@@ -19,7 +20,7 @@ The tone is heavy and realistic. The game is **Carioca Brazilian Portuguese firs
 |---|---|
 | `npm install` | Deps (Node 20+; developed on 22) |
 | `npm run dev` | Vite dev server on :5173 (`--host`, so phones on the LAN can open it) |
-| `npm test` | Vitest: 166 tests across 16 suites (sim, heroes, strategic, bridge, arsenal, storage, banter, render, readability, polish, audio) |
+| `npm test` | Vitest: 181 tests across 17 suites (sim, heroes, strategic, bridge, arsenal, storage, banter, render, readability, polish, audio, tutorial) |
 | `npm run typecheck` | App tsconfig, then `tsconfig.sim.json`, which has **no DOM lib** |
 | `npm run sim:batch -- 20` | Balance harness: 3 AI attack plans × 3 defense plans × N seeds (~40 ms/battle). `--map all`, `--tod all` |
 | `npm run shots` | Headless screenshots of every screen (incl. `morro`, `arsenal`) at both tiers into `shots/`, with draw calls |
@@ -113,7 +114,10 @@ src/ui/              app.ts (menu + ?mode=campaign + flows), campaign.ts (3D mor
                      (C6 morro radio lines under the top bar; waits for stingers, dives, modals), heroesModal.ts
                      (Ficha + perk picker), memorial.ts (B3 Memorial), storage.ts (IndexedDB + localStorage
                      fallback), deploy.ts (Auto-posicionar via `assignTemplate`), battle.ts (HUD, radio + banter,
-                     audio + FX, Director Cam, desktop keys, C6 Caramelo intel), labels.ts, result.ts, resenha.ts.
+                     audio + FX, Director Cam, desktop keys, C6 Caramelo intel), labels.ts, result.ts, resenha.ts,
+                     tutorial.ts (T1 Primeiro Baque: `TutorialDeploy` reads the planning screen through a
+                     `DeployGuide`; `FightCoach` is the pure beat machine `TutorialBattle` wraps as a `BattleGuide`,
+                     checked before every tick so it can hold the clock on an exact tick).
 public/              B11 offline PWA: manifest.webmanifest, sw.js (zero-dep cache worker), icon.svg (vector).
 android/             APK shell: MainActivity.java (one full-screen WebView, no libraries; serves dist/ from the APK's
                      assets on https://appassets.androidplatform.net; Back = Escape, else to background; notch bars),
@@ -201,7 +205,15 @@ phone-landscape viewport like 844×390 (`locale: 'pt-BR'` to see Carioca).
   gallery incl. `heroes.jpg` + `memorial.jpg`; a captured hero no longer posts or gets joked about in the Resenha;
   desktop key hints fade after 12 s and labels steer clear of them; the service worker precaches the hashed bundle
   and fonts, so one visit is enough to play offline).
-- **Checks:** 166 tests green across 16 suites, `typecheck` (app + sim) clean, Vite build clean, the 36-cell
+- **T1 · Primeiro Baque** (Claude): Tio Nando's guided first attack, ten beats that each wait for the player's tap.
+  The menu strip shows until it's played or dismissed (`vulgo.tutorial` in localStorage), and it's also in the guide.
+  Planning screen: Olheiro → the lit laje (cell 8,3, pin + glow) → what he sees → Auto · Pela Escadaria → BORA!. Fight
+  (Largo da Boca à tarde vs Fecha a Entrada, seed 180): Ponto → Sinal → Reforço → Avança! → on your own, with the
+  clock held at each call. Auto in the tutorial keeps hand-placed squads and matches the rest by squad id first. Calls
+  made during a hold go to the whole bonde. Following him wins on the Ponto and the Olheiro lives; skipping the calls
+  loses. Changing the map, plans, kits or combat numbers can change that fight: if `tests/tutorial.test.ts` fails,
+  re-pick `TUTORIAL.seed` (and maybe `lookout`).
+- **Checks:** 181 tests green across 17 suites, `typecheck` (app + sim) clean, Vite build clean, the 36-cell
   `sim:batch` matrix identical to the baseline above. Production build at `q=high` (C8 audit): menu 32 scene draws,
   morro 13, deploy 31, battle 30; service worker `activated`, offline reload boots, 0 console errors, 0 failed
   requests.

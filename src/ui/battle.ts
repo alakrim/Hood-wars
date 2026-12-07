@@ -23,6 +23,22 @@ export interface BattleScreenOptions {
   onEnd(result: BattleResult, battle: Battle): void;
   /** Campaign (C2): ✕ doesn't erase the fight. The screen closes and this decides what happens to the battle. */
   onQuit?(battle: Battle): void;
+  /** T1 · Someone on the radio walking you through it (Tio Nando). */
+  guide?: BattleGuide;
+}
+
+/**
+ * T1 · A guide reads the fight and may hold the clock while it talks (the same stop as Space: no ticks run, so the
+ * rules never notice). It never issues commands; it hears the ones the player gives.
+ */
+export interface BattleGuide {
+  /** While true the clock stands still and the radio's small talk waits. */
+  readonly holding: boolean;
+  /** Every frame of the fight, held or not, and again before every tick. `root` is the HUD layer. */
+  frame(b: Battle, root: HTMLElement): void;
+  onEvent?(e: BattleEvent, b: Battle): void;
+  /** The player gave an order on the radio. */
+  onCommand?(c: CallId | 'reforco'): void;
 }
 
 const CALLS: CallId[] = ['avanca', 'segura', 'recua', 'sinal'];
@@ -168,7 +184,10 @@ export class BattleScreen {
         moms.append(el);
       }
       if (this.b.reserveCount(own) > 0) {
-        this.reforcoBtn = h('button', { class: 'reforco', onclick: () => this.b.issue(own, { type: 'reforco' }) }, `+ ${t('call.reforco')}`);
+        this.reforcoBtn = h('button', { class: 'reforco', onclick: () => {
+          this.b.issue(own, { type: 'reforco' });
+          this.o.guide?.onCommand?.('reforco');
+        } }, `+ ${t('call.reforco')}`);
         moms.append(this.reforcoBtn);
       }
       this.momsEl = moms;
@@ -227,8 +246,10 @@ export class BattleScreen {
   }
 
   private call(c: CallId): void {
-    const sq = this.selected >= 0 ? this.b.squads[this.selected].id : undefined;
+    // While the guide holds the clock it asked for a call to the whole bonde, whoever is selected.
+    const sq = this.selected >= 0 && !this.o.guide?.holding ? this.b.squads[this.selected].id : undefined;
     this.b.issue(this.side, { type: 'call', call: c, squad: sq });
+    this.o.guide?.onCommand?.(c);
   }
 
   private tapSquad(idx: number): void {
@@ -279,15 +300,31 @@ export class BattleScreen {
         if (this.refaceBox) (this.refaceBox.querySelector('button') as HTMLButtonElement).textContent = `${t('deploy.turn')} ${COMPASS[q.facing]} · ${this.names[q.idx]}`;
       }
     } else if (!b.result) {
-      if (!this.paused) this.acc += dt * this.speed * this.timeScale(time);
+      const guide = this.o.guide;
+      if (guide) guide.frame(b, this.root);
+      const held = !!guide?.holding;
+      if (!this.paused && !held) this.acc += dt * this.speed * this.timeScale(time);
       let steps = 0;
       while (this.acc >= 1 / TICK_HZ && steps < 8 * Math.ceil(this.speed) && !b.result) {
+        // The guide looks before every tick, so its beats land on the same tick however the frames fall.
+        if (guide) {
+          guide.frame(b, this.root);
+          if (guide.holding) {
+            this.acc = 0;
+            break;
+          }
+        }
         b.step();
         this.acc -= 1 / TICK_HZ;
         steps++;
-        for (const e of b.drainEvents()) this.onEvent(e);
+        for (const e of b.drainEvents()) {
+          this.onEvent(e);
+          guide?.onEvent?.(e, b);
+        }
       }
-      if (!b.result && time - this.lastSaid > this.lullGap) this.lull();
+      if (guide) this.root.classList.toggle('coach-hold', guide.holding);
+      if (guide?.holding) this.lastSaid = time;
+      else if (!b.result && time - this.lastSaid > this.lullGap) this.lull();
       if (!b.result) this.watchCaramelo();
     } else if (this.endAt < 0) {
       for (const e of b.drainEvents()) this.onEvent(e);

@@ -26,6 +26,21 @@ the game to the background without quitting, so a fight pauses instead of being 
   was signed with the same key. A build from another machine has a different key, so the phone asks you to uninstall
   first, and that wipes the saved campaign.
 
+### New here? *Primeiro Baque*
+
+Until you've played it (or tapped its ✕), the menu opens with **▶ PRIMEIRO BAQUE**. It's also always in
+**? Como jogar**. Tio Nando, an old hand on the radio, walks you through one attack on Largo da Boca à tarde in ten
+beats, and each one waits for your own tap:
+
+- **On the planning screen:** pick the Olheiro, put him on the laje he lights up, see how many he spots, use
+  *Auto · Pela Escadaria* for the rest of the bonde, then **BORA!**
+- **In the fight:** the Ponto, the Sinal, the Reforço, *Avança!*, and then you're on your own.
+
+He holds the clock while he talks, the same stop as Space. His beats are checked before every sim tick, so everyone
+who follows him gets the same fight, and they win it by holding the Ponto. A bonde nobody calls loses.
+`tests/tutorial.test.ts` plays it through the real sim, including players who tap ahead of him or freelance once he
+lets go.
+
 ---
 
 ## Phase C · AA–AAA polish
@@ -193,7 +208,7 @@ npm run dev          # http://localhost:5173. Also served on your LAN: open it o
 
 | Command | What it does |
 |---|---|
-| `npm test` | Vitest (166 tests across 16 suites): sim rules, determinism, purity; mapgen; time of day; banter/Resenha/voice, morro radio, Caramelo intel; persistent heroes & perks; strategic sim (Denúncia/Carregamento/Baile); Arsenal; IndexedDB storage; audio cues; AO/noise/humanoid; strategic renderer & dive; decor; Director Cam; tactical readability; UI polish (gun art, stingers, Auto-posicionar) |
+| `npm test` | Vitest (181 tests across 17 suites): sim rules, determinism, purity; mapgen; time of day; banter/Resenha/voice, morro radio, Caramelo intel; persistent heroes & perks; strategic sim (Denúncia/Carregamento/Baile); Arsenal; IndexedDB storage; audio cues; AO/noise/humanoid; strategic renderer & dive; decor; Director Cam; tactical readability; UI polish (gun art, stingers, Auto-posicionar); the guided first fight played through the sim |
 | `npm run sim:batch -- 20` | **Balance harness:** every AI attack plan vs every defense plan. Add `--map all` and/or `--tod all` |
 | `npm run typecheck` | Typechecks the app, then the sim **without DOM types** (the rules can never touch rendering) |
 | `npm run shots` | Headless screenshots of every screen (`menu`, `morro`, `arsenal`, deploy, slice, closeup, battle) at both graphics levels + draw calls |
@@ -236,7 +251,7 @@ src/audio/     Web Audio, no files: cues.ts (pure) + engine.ts (synthesis, hills
                by time of day, far helicopter and siren, UI foley)
 src/ui/        app, campaign (Um Morro), arsenal (Gun Wall) + weaponSvg (gun art drawn as inline SVG), stinger
                (campaign title cards), heroesModal, memorial, storage (IndexedDB), deploy (Auto-posicionar),
-               battle HUD + radio + desktop keys, push, results, Resenha
+               battle HUD + radio + desktop keys, push, results, Resenha, tutorial (Primeiro Baque: Tio Nando)
 src/i18n/      pt + en UI strings; voice.pt + voice.en (dark/gritty Carioca voice layered on top)
 public/        PWA offline manifest.webmanifest, sw.js, and vector icon.svg
 android/       Android APK shell: MainActivity.java (full-screen WebView serving dist/ from the APK), vector icon

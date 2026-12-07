@@ -775,3 +775,57 @@ button:disabled { opacity: 0.35; cursor: default; }
   .camp-orders { bottom: calc(46px + var(--safe-b)); }
   .aoc-dispatch { bottom: calc(52px + var(--safe-b)); max-width: calc(100vw - 16px); }
 }
+
+/* ---------- T1 · Primeiro Baque: Tio Nando on the radio ---------- */
+.menu .tut-strip { display: flex; align-items: stretch; gap: 6px; }
+.menu .tut-go { flex: 1; text-align: left; padding: 7px 12px; background: rgba(34, 24, 8, 0.9); border: 1px solid var(--sodium); border-radius: 4px; animation: tut-breathe 2.4s ease-in-out infinite; }
+.menu .tut-go b { display: block; font-size: clamp(17px, 4.2vh, 23px); font-weight: 800; letter-spacing: 0.05em; color: var(--sodium); }
+.menu .tut-go span { display: block; font-family: var(--body); font-size: 12px; color: #e2d3b4; margin-top: 1px; }
+.menu .tut-x { flex: none; width: 30px; background: rgba(9, 12, 20, 0.68); border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 13px; }
+.menu .tut-x:hover { color: var(--text); border-color: var(--muted); }
+@keyframes tut-breathe { 0%, 100% { box-shadow: 0 0 0 rgba(242, 163, 58, 0); } 50% { box-shadow: 0 0 18px rgba(242, 163, 58, 0.35); } }
+
+.coach { position: absolute; z-index: 12; display: flex; flex-direction: column; gap: 5px; width: min(410px, 48vw); background: rgba(16, 13, 8, 0.95); border: 1px solid rgba(242, 163, 58, 0.55); border-left: 4px solid var(--sodium); border-radius: 4px; padding: 8px 11px 9px; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55); color: #f1e7d2; }
+.coach[hidden] { display: none; }
+.coach.at-deploy { left: calc(76px + var(--safe-l)); top: calc(50px + var(--safe-t)); }
+.coach.at-battle { left: 50%; transform: translateX(-50%); bottom: calc(76px + var(--safe-b)); width: min(440px, 56vw); }
+.coach-who { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.coach-who b { font-family: var(--display); font-size: 16px; font-weight: 800; letter-spacing: 0.04em; color: var(--sodium); }
+.coach-who span { color: var(--muted); }
+.coach-who small { margin-left: auto; color: var(--muted); font-family: var(--display); font-weight: 700; letter-spacing: 0.06em; }
+.coach-av { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #2a2012; border: 1px solid var(--sodium); color: var(--sodium); font-family: var(--display); font-style: normal; font-weight: 800; font-size: 12px; letter-spacing: 0.02em; }
+.coach p { margin: 0; font-size: 14px; line-height: 1.35; }
+.coach-btns { display: flex; gap: 8px; justify-content: flex-end; }
+.coach-btns button { background: transparent; border: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; padding: 5px 10px; border-radius: 3px; }
+.coach-btns button.primary { background: var(--sodium); border-color: var(--sodium); color: #1b1206; font-size: 14px; padding: 6px 16px; }
+
+/* The thing to touch: a sodium ring that breathes. Works on cards, chips, HUD buttons. */
+.coach-pulse { position: relative; z-index: 11; outline: 2px solid var(--sodium); outline-offset: 2px; animation: coach-pulse 1.1s ease-in-out infinite; }
+.coach-pin { position: absolute; left: 0; top: 0; z-index: 4; width: 0; height: 0; pointer-events: none; }
+.coach-pin::before { content: ''; position: absolute; left: -11px; top: -30px; border: 11px solid transparent; border-top: 16px solid var(--sodium); border-bottom: 0; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.7)); animation: coach-pin 0.9s ease-in-out infinite; }
+@keyframes coach-pin { 0%, 100% { transform: translateY(-8px); } 50% { transform: translateY(0); } }
+@keyframes coach-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(242, 163, 58, 0.55); } 50% { box-shadow: 0 0 0 7px rgba(242, 163, 58, 0); } }
+/* While he holds the clock, the radio steps back so his card reads first. */
+.coach-hold .radio { opacity: 0.25; transition: opacity 0.3s; }
+
+.result .res-coach { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 8px 10px; background: rgba(34, 24, 8, 0.7); border: 1px solid rgba(242, 163, 58, 0.45); border-left: 4px solid var(--sodium); border-radius: 4px; }
+.result .res-coach b { font-family: var(--display); font-size: 15px; letter-spacing: 0.04em; color: var(--sodium); }
+.result .res-coach p { margin: 1px 0 0; font-size: 13.5px; line-height: 1.35; color: #f1e7d2; }
+.result .res-coach .camp-go { flex: none; margin-left: auto; font-size: 15px; padding: 8px 14px; white-space: nowrap; }
+
+.guide-foot { display: flex; justify-content: flex-end; margin-top: 10px; }
+.guide-foot .tut-again { font-size: 15px; padding: 7px 14px; }
+
+@media (max-width: 720px) {
+  .coach.at-deploy { width: min(360px, 60vw); }
+  .coach.at-battle { width: min(380px, 66vw); bottom: calc(70px + var(--safe-b)); }
+  .coach p { font-size: 13px; }
+}
+@media (orientation: portrait) {
+  .coach.at-deploy { left: 50%; transform: translateX(-50%); width: min(360px, 92vw); }
+  .coach.at-battle { width: min(360px, 92vw); bottom: calc(120px + var(--safe-b)); }
+  .result .res-coach { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu .tut-go, .coach-pulse, .coach-pin::before { animation: none; }
+}
