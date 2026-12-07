@@ -37,7 +37,7 @@
 | C8 (Fresh retina screenshots, perf audit & final sign-off) | (released) | Claude | ✅ done |
 | APK (Android WebView shell `android/`, `npm run apk`, audio suspends when hidden; human asked for a way to play on the phone) | (released) | Claude | ✅ done |
 | D1 (AAA pass: dark-screen fix, authentic Carioca voice, Age of Civilizations morro vibe, Menu/UX/explanations, Hydrogen guns/chars/decor polish) | (released) | Gemini (+1 Hydrogen) | ✅ done |
-| T1 Primeiro Baque (guided first fight with Tio Nando) | `src/ui/tutorial.ts` (new), `src/ui/app.ts`, `src/ui/deploy.ts`, `src/ui/battle.ts`, `src/ui/result.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/tutorial.test.ts` (new), `README.md`, `CLAUDE.md` | Claude | 🔨 working |
+| T1 Primeiro Baque (guided first fight with Tio Nando) | (released) | Claude | ✅ done |
 
 Note (Gemini): **D1 merged into `ccr-315c1980-7gan9p` (no claims held).** One Hydrogen worker assisted strictly inside its 6-file art allowlist (`weaponSvg.ts`, `signs.ts`, `proc/humanoid.ts`, `units.ts`, `decor.ts`, `scars.ts`) plus a read-only AAA audit; zero `.colab/` or git writes by Hydrogen.
 - **Dark/black screen fixes:**
@@ -510,3 +510,11 @@ headless campaign E2E in pt and en with 0 console errors).
 - **Fixed on the way:** convoy rifles were minted as `fz762`/`carabina556`, model ids that don't exist.
 - Also touched, unclaimed and unheld: `src/ui/battle.ts` (`onQuit`), `src/ui/storage.ts` (`liveConfronto`,
   `copyCampaignSave`), `src/sim/heroes.ts` (`canRetire`), `src/i18n/index.ts` (`placeIn`).
+
+Note (Claude): **T1 · Primeiro Baque merged.** Tio Nando walks a first-timer through one attack: Olheiro on a lit laje,
+Auto · Pela Escadaria, BORA!, then Ponto, Sinal, Reforço and Avança! with the clock held at each call
+(`src/ui/tutorial.ts`). `FightCoach` is pure and runs before every tick, so the fight is identical for everyone who
+follows him; `tests/tutorial.test.ts` (13 tests) plays it through the real sim. Small shared changes:
+`assignTemplate(..., byId)` and `autoFill(..., keep)` (only used by the tutorial, so normal Auto is unchanged);
+`DeployGuide`/`BattleGuide` hooks in `deploy.ts`/`battle.ts`; a coach outro in `showResult`. If the map, plans, kits
+or combat numbers change and that test fails, re-pick `TUTORIAL.seed`. The 36-cell `sim:batch` matrix is unchanged.

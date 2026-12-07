@@ -31,9 +31,17 @@ export interface CampaignResultInfo {
 
 const FACTION_G: Record<FactionId, 'm' | 'f'> = { bonde: 'm', firma: 'f' };
 
+/** T1 · Tio Nando's last word after the Primeiro Baque, with the way on to the campaign. */
+export interface CoachOutro {
+  text: string;
+  cta: string;
+  go(): void;
+}
+
 /** After the fight: who held the block, what it cost, and what happened to the names. */
 export function showResult(
   app: App, r: BattleResult, b: Battle, side: Side, enemyTpl: string, again: () => void, camp?: CampaignResultInfo,
+  coach?: CoachOutro,
 ): void {
   const won = r.winner === side;
   const title = side === 'atk' ? (won ? 'res.atk.win' : 'res.atk.loss') : won ? 'res.def.win' : 'res.def.loss';
@@ -101,10 +109,18 @@ export function showResult(
         h('button', { class: 'btn ghost', onclick: () => { el.remove(); app.menu(); } }, t('res.menu')),
         h('button', { class: `btn ${side === 'def' ? 'def' : ''}`, onclick: () => { el.remove(); again(); } }, t('res.again')));
 
+  const outro = coach
+    ? h('div', { class: 'res-coach' },
+        h('i', { class: 'coach-av', 'aria-hidden': 'true' }, 'TN'),
+        h('div', {}, h('b', {}, t('tut.name')), h('p', {}, coach.text)),
+        h('button', { class: 'btn camp-go', onclick: () => { el.remove(); coach.go(); } }, coach.cta))
+    : null;
+
   const el = h('div', { class: 'result' },
     h('div', { class: 'card' },
       h('h2', { class: won ? 'win' : 'loss' }, t(title)),
       h('div', { class: 'why' }, why),
+      outro,
       h('div', { class: 'cols' },
         h('div', {},
           h('div', { class: 'lbl' }, t('res.losses')),

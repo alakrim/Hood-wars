@@ -15,6 +15,7 @@ import { h, vibrate } from './dom';
 import { DeployScreen, type DeploySquad } from './deploy';
 import { BattleScreen } from './battle';
 import { showResult, type CampaignResultInfo } from './result';
+import { lookoutNodes, markTutorialDone, TUTORIAL, TutorialBattle, TutorialDeploy, tutorialDone, tutorialSquads } from './tutorial';
 import {
   AUTOSAVE_SLOT,
   CampaignScreen,
@@ -302,6 +303,14 @@ export class App {
       h('b', {}, t('menu.campaign')), h('span', {}, t('menu.campaign.sub')));
     const campRow = h('div', { class: 'camp-row', style: 'display:none' });
     void this.upgradeCampaignButton(campBtn, campRow);
+    // T1 · First launch: Tio Nando offers the Primeiro Baque until it's played or waved off (then it lives in the guide).
+    const tut = tutorialDone() ? null : h('div', { class: 'tut-strip' },
+      h('button', { class: 'tut-go', onclick: () => this.tutorial() },
+        h('b', {}, `▶ ${t('tut.menu')}`), h('span', {}, t('tut.menu.sub'))),
+      h('button', {
+        class: 'tut-x', title: t('tut.menu.skip'), 'aria-label': t('tut.menu.skip'),
+        onclick: () => { markTutorialDone(); tut?.remove(); },
+      }, '✕'));
     const el = h('div', { class: 'menu' },
       h('div', { class: 'brand' },
         h('div', { class: 'greet' }, t('menu.greeting')),
@@ -314,6 +323,7 @@ export class App {
           todPick,
           todDesc)),
       h('div', { class: 'actions' },
+        tut,
         h('div', { class: 'sec-eyebrow camp-eye' }, t('menu.sec.campaign')),
         campBtn,
         campRow,
@@ -364,7 +374,9 @@ export class App {
             h('h2', {}, t('guide.title')),
             h('button', { class: 'iconbtn', onclick: () => modal.remove(), 'aria-label': t('set.close') }, '✕')),
           tabs,
-          body));
+          body,
+          h('div', { class: 'guide-foot' },
+            h('button', { class: 'btn tut-again', onclick: () => { modal.remove(); this.tutorial(); } }, t('tut.guide')))));
     };
     render();
     this.ui.append(modal);
@@ -627,6 +639,58 @@ export class App {
       side: 'def', squads, enemy: { side: 'atk', squads: [] }, schedule: base.schedule,
       onDone: (plan) => { this.current = null; o.onSave(plan); },
       onCancel: () => { this.current = null; o.onCancel(); },
+    });
+  }
+
+  // ------------------------------------------------------------------ T1 · Primeiro Baque: Tio Nando's guided first fight
+
+  /** The guided attack: Largo da Boca à tarde against Fecha a Entrada. Doesn't touch the menu's map or time. */
+  tutorial(): void {
+    this.clear();
+    const mapDef = getMap(TUTORIAL.map);
+    if (this.grid.def.id !== mapDef.id) this.rebuildStage(mapDef, TUTORIAL.tod);
+    else {
+      this.stage.applyPreset(presetFor(TUTORIAL.tod));
+      this.stage.world.setView({ tod: TUTORIAL.tod });
+    }
+    this.camera('atk');
+    // Nudge the view down the hill, so the laje he lights up sits mid-screen, clear of the tray and the Auto row.
+    const look = [...lookoutNodes(this.grid)];
+    if (look.length) {
+      const shift = this.stage.world.coords.node(look[0]).sub(this.stage.controls.target).multiplyScalar(0.5);
+      shift.y = 0;
+      this.stage.focus(this.stage.controls.target.clone().add(shift));
+      this.stage.camera.updateMatrixWorld();
+    }
+    audio.setMood({ scene: 'menu', tod: TUTORIAL.tod });
+    this.stage.world.setBarricades([]);
+    this.stage.world.setView({ muralVulgos: [], convoyAmbush: false });
+    const enemy = defensePlan(this.grid, TUTORIAL.defense);
+    const guide = new TutorialDeploy(this.grid, () => {
+      markTutorialDone();
+      this.menu();
+    });
+    this.current = new DeployScreen(this, {
+      side: 'atk', squads: tutorialSquads(), enemy, guide,
+      onDone: (plan) => this.tutorialFight(plan, enemy),
+    });
+  }
+
+  private tutorialFight(atk: Plan, def: Plan): void {
+    const battle = new Battle({ grid: this.grid, kits: KITS, atk, def, seed: TUTORIAL.seed, tod: TUTORIAL.tod, live: { atk: true } });
+    this.ui.innerHTML = '';
+    audio.setMood({ scene: 'battle', tod: TUTORIAL.tod });
+    this.current = new BattleScreen(this, {
+      battle, side: 'atk', live: true, replay: false, guide: new TutorialBattle(),
+      onEnd: (r, b) => {
+        this.current = null;
+        markTutorialDone();
+        showResult(this, r, b, 'atk', TUTORIAL.defense, () => this.tutorial(), undefined, {
+          text: t(r.winner === 'atk' ? 'tut.end.win' : 'tut.end.loss'),
+          cta: t('tut.end.camp', { camp: t('menu.campaign') }),
+          go: () => { void this.startCampaign(false); },
+        });
+      },
     });
   }
 
