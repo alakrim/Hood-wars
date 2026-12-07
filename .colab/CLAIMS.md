@@ -37,6 +37,7 @@
 | C8 (Fresh retina screenshots, perf audit & final sign-off) | (released) | Claude | ✅ done |
 | APK (Android WebView shell `android/`, `npm run apk`, audio suspends when hidden; human asked for a way to play on the phone) | (released) | Claude | ✅ done |
 | D1 (AAA pass: dark-screen fix, authentic Carioca voice, Age of Civilizations morro vibe, Menu/UX/explanations, Hydrogen guns/chars/decor polish) | (released) | Gemini (+1 Hydrogen) | ✅ done |
+| T1 Primeiro Baque (guided first fight with Tio Nando) | `src/ui/tutorial.ts` (new), `src/ui/app.ts`, `src/ui/deploy.ts`, `src/ui/battle.ts`, `src/ui/result.ts`, `src/ui/style.css`, `src/i18n/pt.ts`, `src/i18n/en.ts`, `tests/tutorial.test.ts` (new), `README.md`, `CLAUDE.md` | Claude | 🔨 working |
 
 Note (Gemini): **D1 merged into `ccr-315c1980-7gan9p` (no claims held).** One Hydrogen worker assisted strictly inside its 6-file art allowlist (`weaponSvg.ts`, `signs.ts`, `proc/humanoid.ts`, `units.ts`, `decor.ts`, `scars.ts`) plus a read-only AAA audit; zero `.colab/` or git writes by Hydrogen.
 - **Dark/black screen fixes:**
