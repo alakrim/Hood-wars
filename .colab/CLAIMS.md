@@ -518,4 +518,16 @@ follows him; `tests/tutorial.test.ts` (13 tests) plays it through the real sim. 
 `assignTemplate(..., byId)` and `autoFill(..., keep)` (only used by the tutorial, so normal Auto is unchanged);
 `DeployGuide`/`BattleGuide` hooks in `deploy.ts`/`battle.ts`; a coach outro in `showResult`. If the map, plans, kits
 or combat numbers change and that test fails, re-pick `TUTORIAL.seed`. The 36-cell `sim:batch` matrix is unchanged.
-| E1+E2 (N-faction strategic sim + the big Complexo graph) | `src/sim/strategic/`, `src/content/` (new complexo), `tests/strategic*.ts`, `tests/complexo.test.ts` | Claude | 🔨 working |
+| E1–E6 Phase E · O Complexo (N-crew sim, the 33-sector Complexo, renderer for any graph, N-crew campaign UI, camp:batch, docs) | (released) | Claude | ✅ done |
+
+Note (Claude): **Phase E · O Complexo merged.** New campaigns run on the 33-sector *Complexo da Ladeira Torta*
+(`src/sim/strategic/complexo.ts`) with five crews; the bonde starts with two sectors at the foot. The engine takes any
+number of crews and always reads the graph off the state (`graphOf`); old saves migrate (`migrateMorroState`) and stay
+on the 12-sector hill, which plays byte-for-byte as before. AI-vs-AI Confrontos resolve off-screen
+(`autoResolveConfronto`, odds fitted to 2,325 tactical fights). The renderer shapes any hill from its graph
+(`HillFrame`, still 14 objects); the campaign screen frames the player's corner first (V / *Morro todo* for the
+whole hill). Touched beyond the claim: `src/render/strategic.ts`, `src/render/stage.ts` (zoom/shadow/fog scale with the
+morro), `src/ui/campaign.ts`, `arsenal.ts`, `storage.ts` (`totalSectors` replaces `firmaSectors`), `stinger.ts`
+(optional `near` filter), `app.ts`, `style.css`, `src/content/banter.ts` (a clean Denúncia isn't claimed with >2
+crews), `src/content/factions.ts`, `scripts/campaign.ts`, `scripts/shots.mjs` (`complexo` screen). `npm run camp:batch`
+is the new campaign harness; keep its table in `CLAUDE.md` current when the strategic rules change.

@@ -10,8 +10,9 @@ The tone is heavy and realistic. The game is **Carioca Brazilian Portuguese firs
   designing anything new.
 - **Run guide and code map:** `README.md`.
 - **Status:** M0 · *Uma Laje*, **Phase A · Glow-up**, **Phase B · M1 *Um Morro*** and **Phase C · AA–AAA polish**
-  (C1–C6 + C8 sign-off), Gemini's **D1** AAA pass and **T1 · *Primeiro Baque*** (the guided first fight) are
-  playable and green (built with Gemini leading and Claude co-building through `COLLAB.md`; history in `.colab/`).
+  (C1–C6 + C8 sign-off), Gemini's **D1** AAA pass, **T1 · *Primeiro Baque*** (the guided first fight) and **Phase E ·
+  *O Complexo*** (the campaign on a 33-sector morro with five crews, the bonde starting smallest) are playable and
+  green (built with Gemini leading and Claude co-building through `COLLAB.md`; history in `.colab/`).
   Next is **M2 · Guerra** (and the optional C7 / B10b specialist kits).
 
 ## Commands
@@ -20,10 +21,11 @@ The tone is heavy and realistic. The game is **Carioca Brazilian Portuguese firs
 |---|---|
 | `npm install` | Deps (Node 20+; developed on 22) |
 | `npm run dev` | Vite dev server on :5173 (`--host`, so phones on the LAN can open it) |
-| `npm test` | Vitest: 181 tests across 17 suites (sim, heroes, strategic, bridge, arsenal, storage, banter, render, readability, polish, audio, tutorial) |
+| `npm test` | Vitest: 199 tests across 20 suites (sim, heroes, strategic, complexo, bridge, arsenal, storage, banter, render, readability, polish, audio, tutorial) |
 | `npm run typecheck` | App tsconfig, then `tsconfig.sim.json`, which has **no DOM lib** |
 | `npm run sim:batch -- 20` | Balance harness: 3 AI attack plans × 3 defense plans × N seeds (~40 ms/battle). `--map all`, `--tod all` |
-| `npm run shots` | Headless screenshots of every screen (incl. `morro`, `arsenal`) at both tiers into `shots/`, with draw calls |
+| `npm run camp:batch -- 60` | Campaign harness: whole AI-only campaigns on the Complexo (~23 ms each). `--graph=ladeira-torta`, `--calibrate`, `--tactical`, `--dump=file` |
+| `npm run shots` | Headless screenshots of every screen (incl. `morro`, `complexo`, `arsenal`) at both tiers into `shots/`, with draw calls |
 | `npm run shots -- --docs` | The README gallery: 10 retina (844×390 @2×) JPEGs at `q=high` into `docs/screens/` (`--fight=N` picks the Resenha's night) |
 | `npm run build` | Typecheck + production build + PWA assets to `dist/` |
 | `npm run apk` | Build, then pack `dist/` into `apk/vulgo.apk` (needs JDK 17+, Gradle 8.13+, Android SDK platform 36 + build-tools 35; `--no-build` reuses `dist/`) |
@@ -91,15 +93,22 @@ src/sim/battle.ts    Battle: squads, suppression, morale/rout (Segura! rallies),
                      15 s overtime, events, result. `battle.stats` / `result.stats`: per-soldier tallies (read-only).
 src/sim/mapgen.ts    Deterministic block generator (7 archetypes, puxadinho, scars, uphill raids) with validation.
 src/sim/heroes.ts    B3 persistent heroes: HeroRoster, applyBattleToHeroes, wounds, perks, Memorial epitaphs.
-src/sim/strategic/   M1 strategic layer (B1, B4, B5, B9a): morro.ts (12 sectors), engine.ts (4-phase cycle,
-                     orders, intel/X9, Operações/Ocupação, Denúncia, Carregamento convoys + ambush, Quadra Baile),
-                     arsenal.ts (serialized weapons, legends, looting, seizures, Mercado Negro), ai.ts.
-src/content/         kits.ts, heroes.ts, maps/, plans.ts, signs.ts, vulgos.ts, weapons.ts; banter.ts (lull banter,
+src/sim/strategic/   Strategic layer for any number of crews (B1, B4, B5, B9a, E1): complexo.ts (E2: the 33-sector
+                     Complexo, 5 crews, the default) and morro.ts (the 12-sector M1 hill, kept for old saves);
+                     graphs.ts (`graphOf(state)`, `setupOf(graph)`: engine defaults always read the state's graph);
+                     engine.ts (4-phase cycle, orders, intel/X9, Operações/Ocupação, Denúncia, Carregamento convoys +
+                     ambush, Quadra Baile, grudges, one fight per sector per turn, elimination, N-crew victory,
+                     `autoResolveConfronto` on odds fitted to the tactical sim, `migrateMorroState`), arsenal.ts
+                     (serialized weapons, legends, looting, seizures, Mercado Negro), ai.ts (5 personalities).
+src/content/         kits.ts, heroes.ts, maps/, plans.ts, signs.ts, vulgos.ts, weapons.ts, factions.ts (each crew's
+                     map/UI colours and gender); banter.ts (lull banter,
                      grief, the morro reacting, resenha, C6 morro radio `campHeard` + `MorroRadio`, C6 Caramelo
                      `CarameloWatch` — pure, own seeded RNG, i18n keys out).
 src/i18n/            pt.ts (source) + en.ts UI strings; voice.pt.ts + voice.en.ts: the bonde's voice, layered on top.
 src/render/          stage.ts (renderer, camera, Timer, Tier Slicer, applyPreset, setStrategic, dispose), world.ts,
-                     strategic.ts (B2 3D stepped morro in 8 draws, raycast pick, DiveController), proc/ (noise,
+                     strategic.ts (3D stepped morro for any graph, 14 objects: E3 `HillFrame` shapes the ground,
+                     favela, mata, avenue and horizon from the sectors; province shader up to 40 sectors / 5 crews;
+                     `overviewPose`/`focusPose`, `scale`/`viewScale` for the stage; raycast pick; DiveController), proc/ (noise,
                      surfaceTexture, ao Heightfield, box Builder, humanoid), materials.ts, lighting.ts,
                      timeOfDay.ts (4 presets), post.ts (q=high), decor.ts, scars.ts (campaign murals + ambush kombi),
                      directorCam.ts, units.ts, fx.ts, perf.ts.
@@ -107,8 +116,10 @@ src/audio/           cues.ts (pure: event → gain/pan/low-pass/wet; C5 `moodMix
                      ambience by time of day, baile and Operação, `UI_CUES` foley specs) + engine.ts (Web Audio
                      synthesis, no files; `setMood`, `ui(kind)`, `siren()`, C6 `barkCue`; the context is created only on the
                      first tap or key, via `installUnlock()` in `App`).
-src/ui/              app.ts (menu + ?mode=campaign + flows), campaign.ts (3D morro, orders, Confrontos, dive,
-                     Crônica, Atenção/Dono meters + route legend, folding sector panel / portrait bottom sheet),
+src/ui/              app.ts (menu + ?mode=campaign + flows), campaign.ts (3D morro on the save's graph, orders,
+                     every AI crew's orders, off-screen fights, Confrontos, dive, Crônica, Atenção/Dono meters + route
+                     legend, N-crew Balanço, home/whole-morro camera (V), defeat card, folding sector panel / portrait
+                     bottom sheet),
                      arsenal.ts (Gun Wall + Mercado Negro), weaponSvg.ts (C4 inline-SVG gun art, pure string),
                      stinger.ts (C4 film-bar stingers: pure `stingersFor` diff + `StingerHost`), radioTicker.ts
                      (C6 morro radio lines under the top bar; waits for stingers, dives, modals), heroesModal.ts
@@ -172,6 +183,23 @@ phone-landscape viewport like 844×390 (`locale: 'pt-BR'` to see Carioca).
 - **Uma Laje is unchanged.**
 - **`BattleStats` (A7) and unperked hero slots (B10a) changed nothing:** the entire 36-cell matrix is byte-identical.
 
+### Campaign baseline (Complexo, 60 seeds, every crew AI: `npm run camp:batch -- 60`)
+
+| Crew | Wins | Wiped out (avg turn) | Peak / final sectors |
+|---|---|---|---|
+| Bonde da Ladeira | 12% | 58% (24.7) | 7.5 / 2.4 |
+| Turma do Areal | 12% | 45% (29.4) | 8.6 / 3.4 |
+| Bonde Novo | 38% | 5% (43.0) | 14.2 / 9.9 |
+| Velha Guarda | 12% | 0% | 8.6 / 4.6 |
+| Firma do Valão | 27% | 0% | 14.4 / 11.2 |
+
+- Endings: Dono ~day 12, Respeito at day 16 (turn limit 60), Domínio rare. The bonde fights 0/1/2/3/4+ times a turn
+  11/31/33/17/7% of the time.
+- **Off-screen fights** use `offscreenOdds`, a piecewise-linear model fitted to 2,325 tactical fights
+  (`--calibrate --tactical --dump`): predicted 59.7% vs tactical 62% attacker wins. Refit it if kits, plans or
+  combat numbers move the `sim:batch` matrix.
+- **The legacy hill** (`--graph=ladeira-torta`) plays byte-for-byte as before E1 (checked against the old build).
+
 ## Where we left off
 
 **Done**
@@ -213,10 +241,21 @@ phone-landscape viewport like 844×390 (`locale: 'pt-BR'` to see Carioca).
   made during a hold go to the whole bonde. Following him wins on the Ponto and the Olheiro lives; skipping the calls
   loses. Changing the map, plans, kits or combat numbers can change that fight: if `tests/tutorial.test.ts` fails,
   re-pick `TUTORIAL.seed` (and maybe `lookout`).
-- **Checks:** 181 tests green across 17 suites, `typecheck` (app + sim) clean, Vite build clean, the 36-cell
+- **Phase E · O Complexo** (Claude, the human's direction: a BIG morro with many factions and areas, the player a
+  small gang that grows):
+  - E1 N-crew sim (any number of crews, per-graph setup, grudges, elimination, N-crew victory, fitted off-screen
+    fights, AI personalities, save migration);
+  - E2 the 33-sector *Complexo da Ladeira Torta* over 7 tiers with Bonde da Ladeira (2 sectors), Turma do Areal,
+    Bonde Novo, Velha Guarda and Firma do Valão, plus 11 neutral sectors;
+  - E3 a renderer for any graph (`HillFrame`);
+  - E4 the campaign UI for five crews (home/whole-morro camera, Balanço table with rixa, defeat card, quieter
+    stingers);
+  - E5 `camp:batch`.
+  - Old saves migrate and stay on the 12-sector hill.
+- **Checks:** 199 tests green across 20 suites, `typecheck` (app + sim) clean, Vite build clean, the 36-cell
   `sim:batch` matrix identical to the baseline above. Production build at `q=high` (C8 audit): menu 32 scene draws,
   morro 13, deploy 31, battle 30; service worker `activated`, offline reload boots, 0 console errors, 0 failed
-  requests.
+  requests. The Complexo morro is also 13 scene draws at `q=high` (~4,200 houses, 245k triangles).
 - **Android APK** (`npm run apk`, `android/`): a 0.7 MB debug-signed WebView shell (minSdk 26, targetSdk 36). Checked
   headless by serving `dist/` exactly as `MainActivity` does: boots with 0 errors, no request leaves the app, no
   service worker, and Back closes the top window. The audio engine now suspends while the page is hidden (APK and
@@ -231,5 +270,9 @@ phone-landscape viewport like 844×390 (`locale: 'pt-BR'` to see Carioca).
   it, but it hasn't been decided where that key would live.
 - **The Carioca voice** (`src/i18n/voice.pt.ts`) needs a native review.
 - **Portrait** works (campaign panel is a bottom sheet since C4) but stays landscape-first by design.
+- **The Complexo on a real phone:** ~4,200 instanced houses and a 33-province shader loop are unmeasured on device.
+  If it's slow, thin `fillFavela` on big frames before touching the shader.
+- **Rival crews have no named heroes** yet (only the bonde's and the Firma's four), and AI-vs-AI fights don't touch
+  the Arsenal.
 - **Optional remaining M1 item:** C7 / B10b (Lajeiro & Granadeiro specialist kits) and ammo counters.
 - **Next milestone — M2 · Guerra:** server-authoritative multiplayer, Hora do Baque window, real push notifications.
