@@ -8,9 +8,41 @@ import type { MapDef } from '../grid';
 import type { AttackEdge, SectorArchetype } from '../mapgen';
 import type { HeroDef, KitId, Plan, TimeOfDay } from '../types';
 
-export type FactionId = 'bonde' | 'firma';
-export const FACTIONS: readonly FactionId[] = ['bonde', 'firma'];
-export const otherFaction = (f: FactionId): FactionId => (f === 'bonde' ? 'firma' : 'bonde');
+/**
+ * Every crew that can hold ground on a morro. A graph's `setup` says which of them play (`MorroState.factionOrder`);
+ * the 12-sector Ladeira Torta is the old two-way war, the big Complexo has all five.
+ * - `bonde`: Bonde da Ladeira, the player's crew.
+ * - `firma`: Firma do Valão, the milícia.
+ * - `areal`: Turma do Areal, a small crew next door.
+ * - `novo`: Bonde Novo, young and hungry.
+ * - `velha`: Velha Guarda, the old crew on the high morro.
+ */
+export type FactionId = 'bonde' | 'firma' | 'areal' | 'novo' | 'velha';
+export const FACTIONS: readonly FactionId[] = ['bonde', 'firma', 'areal', 'novo', 'velha'];
+
+/** How an AI crew thinks (E1). `classic` is the M1 opponent, unchanged. */
+export type AiPersonalityId = 'classic' | 'milicia' | 'territorial' | 'expansionista' | 'oportunista';
+
+/** One crew's start on a graph: purse, people, and its squads as `[sectorId, kit, hero index?]`. */
+export interface FactionSetup {
+  id: FactionId;
+  cash: number;
+  manpower: number;
+  respeito?: number;
+  squads: ReadonlyArray<readonly [string, KitId, number?]>;
+  personality?: AiPersonalityId;
+}
+
+/** How a match on a graph starts and ends. */
+export interface GraphSetup {
+  /** The crews in play, in turn order (squad ids are numbered in this order). */
+  factions: readonly FactionSetup[];
+  /** Sectors (with the Topo) to hold across `DONO_STREAK_TARGET` Manhãs for Dono do Morro. */
+  donoTarget: number;
+  maxTurns: number;
+  /** Baques per turn: `base`, +1 for every `perSectors` held, up to `max`. Omitted = the M1 flat cap. */
+  baques?: { base: number; perSectors: number; max: number };
+}
 
 export type SectorKind =
   | 'entrada'
@@ -68,6 +100,7 @@ export interface MorroGraph {
   name: string;
   sectors: readonly SectorDef[];
   links: readonly LinkDef[];
+  setup?: GraphSetup;
 }
 
 export type DefTemplateName = 'fechaEntrada' | 'lajesAltas' | 'defesaElastica';
@@ -130,6 +163,10 @@ export interface FactionState {
   donoStreak: number;
   /** Turn until which this faction holds a grudge bonus after a traced enemy Denúncia (§5.8). */
   vengeanceUntilTurn: number;
+  /** Turn this crew lost its last sector (0 = still standing). */
+  eliminatedTurn: number;
+  /** Who hit us and how hard (decays each turn). The AI remembers; a small crew is ignored until it bites. */
+  grudge: Partial<Record<FactionId, number>>;
 }
 
 export type TurnPhase = 'orders' | 'baque' | 'ended';
@@ -220,7 +257,8 @@ export interface ConfrontoBrief {
 
 export interface ConfrontoResolution {
   confrontoId: string;
-  winner: FactionId;
+  /** Null when local holdouts beat the attacker off a neutral sector. */
+  winner: FactionId | null;
   sectorCaptured: boolean;
   heatAdded: number;
   comunidadeDelta: number;
@@ -259,6 +297,7 @@ export interface ChronicleEntry {
     | 'convoyAmbushed'
     | 'baile'
     | 'baileBroken'
+    | 'eliminated'
     | 'victory';
   sectorId?: string;
   faction?: FactionId;
@@ -274,6 +313,10 @@ export interface WinResult {
 }
 
 export interface MorroState {
+  /** The `MorroGraph` this match is played on (legacy saves: `'ladeira-torta'`). */
+  graphId: string;
+  /** The crews in play, in turn order. Every `FactionId` has a `factions` entry; only these play. */
+  factionOrder: FactionId[];
   seed: number;
   rngState: number;
   turn: number;

@@ -16,6 +16,7 @@ import { Builder } from './proc/geometry';
 import { hash2 } from './proc/noise';
 import type { LightPreset } from './lighting';
 import { PAL, visRng } from './palette';
+import { FACTION_STYLE } from '../content/factions';
 
 /**
  * B2 + C1 · the 3D strategic morro (design bible §5.1, §12.3, §13).
@@ -42,10 +43,9 @@ const PAD_LIP = 0.14;
 /** Filler houses keep this far from a sector's centre. */
 const PAD_CLEAR = 1.95;
 
-const FACTION_COLOR: Record<FactionId, THREE.Color> = {
-  bonde: new THREE.Color('#c86438'), // terracotta-sodium (matches atk bandana)
-  firma: new THREE.Color('#3f82b8'), // cold steel-blue (matches def bandana)
-};
+const FACTION_COLOR = Object.fromEntries(
+  Object.entries(FACTION_STYLE).map(([f, s]) => [f, new THREE.Color(s.map)]),
+) as Record<FactionId, THREE.Color>;
 const NEUTRAL_RING = new THREE.Color('#8f8a80');
 const OCCUPIED_RING = new THREE.Color('#ff4d4d');
 const SELECTED_RING = new THREE.Color('#ffd666');

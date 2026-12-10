@@ -11,7 +11,17 @@ import type { Battle, BattleResult } from '../battle';
 import type { HeroDef, KitId, Plan, ScheduledCall, Side, SquadPlan } from '../types';
 import { KITS } from '../../content/kits';
 import { arsenalMoraleDelta, type ArsenalState, type WeaponCatalogInput } from './arsenal';
-import type { ConfrontoBrief, FactionId, MorroState, StrategicSquad } from './types';
+import type { AtkTemplateId } from '../../content/plans';
+import type { ConfrontoBrief, FactionId, LinkKind, MorroState, StrategicSquad } from './types';
+
+/** The way the attackers come up decides which plan they run (C2). */
+export const ATTACK_BY_LINK: Record<LinkKind, AtkTemplateId> = {
+  acesso: 'escadaria',
+  beco: 'becos',
+  pinguela: 'becos',
+  laje: 'lajes',
+  trilha: 'becos',
+};
 
 /** What the bridge needs from a strategic squad. */
 export interface BridgeSquad {

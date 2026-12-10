@@ -3,7 +3,7 @@ import { campHeard, MorroRadio, type CampHeard, type CampVoice } from '../conten
 import { HEROES } from '../content/heroes';
 import { KITS } from '../content/kits';
 import { getMap } from '../content/maps/index';
-import { aiAttackPlan, defensePlan, type AtkTemplateId } from '../content/plans';
+import { aiAttackPlan, defensePlan } from '../content/plans';
 import { LEGENDARY_NICKNAMES, WEAPON_MODELS } from '../content/weapons';
 import { Battle, buildGrid, Rng, type BattleResult, type Grid, type HeroDef, type KitId, type Plan } from '../sim/index';
 import {
@@ -46,6 +46,7 @@ import {
   mapDefKey,
   MORRO_LADEIRA_TORTA,
   planAiOrders,
+  ATTACK_BY_LINK,
   resolveOrders,
   sectorDefById,
   sectorMapDef,
@@ -145,15 +146,6 @@ export interface CampaignBundle {
   /** C6 · The radio's memory, so it doesn't repeat itself across screens (in memory only). */
   radio?: MorroRadio;
 }
-
-/** The way the attackers come up decides which plan they run (C2). */
-const ATTACK_BY_LINK: Record<LinkKind, AtkTemplateId> = {
-  acesso: 'escadaria',
-  beco: 'becos',
-  pinguela: 'becos',
-  laje: 'lajes',
-  trilha: 'becos',
-};
 
 /** Living heroes (standing or wounded) of a roster, in id order: who the morro's squads should be carrying. */
 export function livingHeroes(roster: HeroRoster): LivingHero[] {

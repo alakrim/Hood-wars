@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.sim.json --noEmit",
     "test": "vitest run",
     "sim:batch": "vite-node scripts/batch.ts",
+    "camp:batch": "vite-node scripts/campaign.ts",
     "shots": "node scripts/shots.mjs",
     "apk": "node scripts/apk.mjs"
   },

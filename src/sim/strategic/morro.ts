@@ -3,7 +3,7 @@
  * Fictional Carioca names only. Pure static data + graph validator.
  */
 
-import type { LinkDef, MorroGraph, SectorDef } from './types';
+import type { GraphSetup, LinkDef, MorroGraph, SectorDef } from './types';
 
 export const MORRO_SECTORS: readonly SectorDef[] = [
   // Tier 0: Pé do Morro (Asfalto edge — fighting here doubles Heat)
@@ -212,12 +212,52 @@ export const MORRO_LINKS: readonly LinkDef[] = [
   { id: 'l-trilha-e-topo', a: 'lajes-leste', b: 'topo', kind: 'trilha', cap: 2, hidden: true },
 ];
 
+/** M1's symmetric two-way war: 6 squads each across their 4 starting sectors (spawn order is the old hardcoded one). */
+export const MORRO_SETUP: GraphSetup = {
+  factions: [
+    {
+      id: 'bonde',
+      cash: 140,
+      manpower: 8,
+      squads: [
+        ['boca-sul', 'contencao', 0],
+        ['boca-sul', 'barricadeiro'],
+        ['quadra', 'cria', 1],
+        ['quadra', 'olheiro'],
+        ['lajes-oeste', 'contencao'],
+        ['entrada-sul', 'cria'],
+      ],
+    },
+    {
+      id: 'firma',
+      cash: 140,
+      manpower: 8,
+      squads: [
+        ['boca-leste', 'contencao', 0],
+        ['boca-leste', 'barricadeiro'],
+        ['associacao', 'cria', 1],
+        ['associacao', 'olheiro'],
+        ['lajes-leste', 'contencao'],
+        ['entrada-leste', 'cria'],
+      ],
+    },
+  ],
+  donoTarget: 7,
+  maxTurns: 24,
+};
+
 export const MORRO_LADEIRA_TORTA: MorroGraph = {
   id: 'ladeira-torta',
   name: 'Morro da Ladeira Torta',
   sectors: MORRO_SECTORS,
   links: MORRO_LINKS,
+  setup: MORRO_SETUP,
 };
+
+/** The summit sector (Topo global vision, the Dono do Morro crown), if the graph has one. */
+export function topoIdOf(graph: MorroGraph): string | null {
+  return graph.sectors.find((s) => s.kind === 'topo')?.id ?? null;
+}
 
 export function sectorDefById(graph: MorroGraph, id: string): SectorDef {
   const s = graph.sectors.find((x) => x.id === id);
