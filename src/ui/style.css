@@ -662,6 +662,18 @@ button:disabled { opacity: 0.35; cursor: default; }
 .bal-a { color: #f49b72; font-weight: 700; text-align: left; }
 .bal-b { color: #7cc2f7; font-weight: 700; text-align: right; }
 .bal-foot { margin-top: 7px !important; font-size: 11px; color: var(--muted); }
+/* E4 · every crew on the morro, in the balance popover */
+.crew-row { display: grid; grid-template-columns: minmax(0, 1fr) 26px 30px 36px 58px; align-items: center; gap: 4px; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 12px; }
+.crew-row.head .crew-cols { grid-column: 2 / span 4; text-align: left; padding-left: 14px; }
+.crew-row.head { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; border-bottom-color: var(--line); }
+.crew-row.me { color: #ffd2bd; font-weight: 700; }
+.crew-row.out { opacity: 0.45; text-decoration: line-through; }
+.crew-nm { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crew-nm i { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+.crew-n { text-align: right; font-variant-numeric: tabular-nums; }
+.crew-rixa { font-size: 10.5px; color: #e0a070; text-align: right; }
+.crew-rixa.hi { color: #ff7a6a; font-weight: 700; }
+.tug-num.tot { color: var(--muted); font-size: 11px; }
 
 /* AoC Province Plaques: faction flag edge + landmark icon + name + distinct army counter shield */
 .sec-badge {
@@ -689,6 +701,16 @@ button:disabled { opacity: 0.35; cursor: default; }
 .sec-badge .sb-cnt.bonde { background: #c85828; color: #fff6f0; }
 .sec-badge .sb-cnt.firma { background: #2c78b8; color: #f0f8ff; }
 .sec-badge .sb-cnt.occ { background: #b82924; color: #ffeaea; }
+/* E4 · the Complexo's other crews (colours from content/factions.ts) */
+.sec-badge.areal { border-left-color: #e0b84a; }
+.sec-badge.novo { border-left-color: #46c48f; }
+.sec-badge.velha { border-left-color: #ad7ce0; }
+.sec-badge .sb-cnt.areal { background: #a88424; color: #1d1503; }
+.sec-badge .sb-cnt.novo { background: #2a8a62; color: #eafff5; }
+.sec-badge .sb-cnt.velha { background: #7a4fae; color: #f6efff; }
+/* E3 · far badges on the big morro fold to their icon and count */
+.sec-badge.far .sb-nm { display: none; }
+.sec-badge.far { padding: 1px 1px 1px 3px; opacity: 0.88; }
 .sec-badge .sb-cnt.ok { background: #2a7f4f; color: #eafff2; }
 .sec-badge .sb-cnt.mid { background: #7f6b2c; color: #fff8df; }
 .sec-badge .sb-cnt.warn { background: #c4541e; color: #fff2ea; }
@@ -705,6 +727,7 @@ button:disabled { opacity: 0.35; cursor: default; }
   font-size: 12px; letter-spacing: 0.04em; padding: 4px 8px; border-radius: 3px; text-transform: uppercase;
 }
 .map-modes button.on { background: var(--sodium); color: #1a1104; }
+.map-modes button.cam-mode { margin-left: 6px; border-color: rgba(242,163,58,0.55); color: #ffd28a; }
 .camp-orders { bottom: calc(44px + var(--safe-b)); }
 
 /* AoC Direct Map-to-Map Dispatch Bar */

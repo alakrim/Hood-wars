@@ -4,6 +4,7 @@ import { battleXp } from '../sim/heroes';
 import type { WeaponEvent } from '../sim/strategic/arsenal';
 import type { FactionId } from '../sim/strategic/types';
 import { HEROES } from '../content/heroes';
+import { FACTION_STYLE } from '../content/factions';
 import { placeIn, t } from '../i18n';
 import { h } from './dom';
 import type { App } from './app';
@@ -29,7 +30,7 @@ export interface CampaignResultInfo {
   onBack(): void;
 }
 
-const FACTION_G: Record<FactionId, 'm' | 'f'> = { bonde: 'm', firma: 'f' };
+const FACTION_G = (f: FactionId): 'm' | 'f' => FACTION_STYLE[f].g;
 
 /** T1 · Tio Nando's last word after the Primeiro Baque, with the way on to the campaign. */
 export interface CoachOutro {
@@ -84,7 +85,7 @@ export function showResult(
     if (camp.owner) {
       lines.push(h('div', { class: camp.captured ? 'res-line hot' : 'res-line' },
         t(camp.captured ? 'res.sector.taken' : 'res.sector.held', {
-          sector: camp.sectorName, faction: t(`faction.${camp.owner}`), g: FACTION_G[camp.owner],
+          sector: camp.sectorName, faction: t(`faction.${camp.owner}`), g: FACTION_G(camp.owner),
         })));
     }
     for (const e of camp.weapons) {

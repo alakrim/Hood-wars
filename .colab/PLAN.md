@@ -741,7 +741,7 @@ tests keep it. New campaigns start on the big complexo.
 - Off-screen Confrontos (AI vs AI) resolve with a seeded strategic auto-resolve, calibrated against the tactical sim.
 
 ### E2 · *Complexo da Ladeira Torta* *(content, pure)*
-- 36 named fictional sectors over 7 tiers, one Topo, several Bocas Principais, Entradas on the asfalto.
+- 33 named fictional sectors over 7 tiers, one Topo, a Boca Principal per crew, Entradas on the asfalto.
 - Five factions:
   - **Bonde da Ladeira** (you): 2 sectors, 4 squads, Mira + Gato;
   - **Turma do Areal**: a peer crew next door;
@@ -766,3 +766,8 @@ tests keep it. New campaigns start on the big complexo.
   crew's growth curve, and turns per campaign.
 
 ### E6 · Docs, screenshots, APK, merge
+
+### Status: E1–E6 done (Claude)
+All six merged. The bonde starts with 2 of 33 sectors; four AI crews with their own personalities share the rest.
+The Ladeira Torta stays the legacy graph, byte-for-byte. Numbers and the off-screen model are in `CLAUDE.md`
+(*Campaign baseline*).

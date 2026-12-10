@@ -21,10 +21,10 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => {
   return i < 0 ? [body, '1'] : [body.slice(0, i), body.slice(i + 1)];
 }));
 const tiers = (args.q ?? (args.docs ? 'high' : 'low,high')).split(',');
-const SCREENS = ['menu', 'morro', 'arsenal', 'deployAtk', 'deployDef', 'slice', 'closeup', 'battle'];
+const SCREENS = ['menu', 'morro', 'complexo', 'arsenal', 'deployAtk', 'deployDef', 'slice', 'closeup', 'battle'];
 /** Screens only the README gallery needs (they take a fight to reach), and where each one lands in docs/screens/. */
 const DOCS = {
-  menu: 'menu', morro: 'morro', arsenal: 'arsenal', heroes: 'heroes', memorial: 'memorial', deployAtk: 'plano-de-ataque',
+  menu: 'menu', morro: 'morro', complexo: 'complexo', arsenal: 'arsenal', heroes: 'heroes', memorial: 'memorial', deployAtk: 'plano-de-ataque',
   battle: 'baque-ao-vivo', tarde: 'tarde', push: 'o-baque', resenha: 'resenha',
 };
 /** The Resenha's night (`--fight=N`): a hold where nobody on your side dies, so the thread shows the awards and a
@@ -96,6 +96,12 @@ const steps = {
   morro: async (page) => {
     await page.evaluate(() => window.vulgo.startCampaign(true));
     await page.waitForSelector('.sec-badge', { timeout: 15000 });
+    await still(page);
+  },
+  /** E3 · The whole Complexo: the camera pulled back off the bonde's corner (the map-mode bar's toggle). */
+  complexo: async (page) => {
+    await campaign(page);
+    await tap(page, '.map-modes .cam-mode');
     await still(page);
   },
   arsenal: async (page) => {
@@ -201,6 +207,7 @@ for (const q of tiers) {
       // First-time hints (C4) stay out of the shots.
       try {
         localStorage.setItem('vulgo.hint.camp', '1');
+        localStorage.setItem('vulgo.hint.complexo', '1');
         localStorage.setItem('vulgo.hint.deploy', '1');
       } catch { /* storage blocked */ }
     }, seed);

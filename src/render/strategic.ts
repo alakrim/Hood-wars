@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
+  FACTIONS,
   linkOtherEnd,
   MORRO_LADEIRA_TORTA,
+  topoIdOf,
   visibleConvoys,
   type FactionId,
   type LinkDef,
@@ -16,6 +18,7 @@ import { Builder } from './proc/geometry';
 import { hash2 } from './proc/noise';
 import type { LightPreset } from './lighting';
 import { PAL, visRng } from './palette';
+import { FACTION_STYLE } from '../content/factions';
 
 /**
  * B2 + C1 · the 3D strategic morro (design bible §5.1, §12.3, §13).
@@ -42,10 +45,9 @@ const PAD_LIP = 0.14;
 /** Filler houses keep this far from a sector's centre. */
 const PAD_CLEAR = 1.95;
 
-const FACTION_COLOR: Record<FactionId, THREE.Color> = {
-  bonde: new THREE.Color('#c86438'), // terracotta-sodium (matches atk bandana)
-  firma: new THREE.Color('#3f82b8'), // cold steel-blue (matches def bandana)
-};
+const FACTION_COLOR = Object.fromEntries(
+  Object.entries(FACTION_STYLE).map(([f, s]) => [f, new THREE.Color(s.map)]),
+) as Record<FactionId, THREE.Color>;
 const NEUTRAL_RING = new THREE.Color('#8f8a80');
 const OCCUPIED_RING = new THREE.Color('#ff4d4d');
 const SELECTED_RING = new THREE.Color('#ffd666');
@@ -99,12 +101,15 @@ const CITY_TONES = ['#c9c4b8', '#a9a49a', '#b8ae9c', '#8f949a', '#d6cfbf', '#9c9
 const TARP_TONES = ['#b8342c', '#2f63a8', '#d6a929', '#3f8a4a', '#d9d4c8'].map((c) => new THREE.Color(c));
 const TANK_BLUE = PAL.tank;
 
-/** Deterministic world coordinates of a strategic sector center on the 3D hillside. */
-export function sectorWorldPos(def: SectorDef, out = new THREE.Vector3()): THREE.Vector3 {
+/**
+ * Deterministic world coordinates of a strategic sector center on the 3D hillside. `cy` is the graph's uphill
+ * midpoint (`HillFrame.cy`; 4.4 on the Ladeira Torta), so every morro sits centred on the origin.
+ */
+export function sectorWorldPos(def: SectorDef, out = new THREE.Vector3(), cy = 4.4): THREE.Vector3 {
   const x = def.pos[0] * MORRO_SCALE_X;
   const y = 0.6 + def.tier * TIER_STEP_Y;
-  // pos[1] runs 0 (asfalto/south) .. 8.8 (topo/north). Camera looks uphill toward -Z.
-  const z = (4.4 - def.pos[1]) * MORRO_SCALE_Z;
+  // pos[1] runs 0 (asfalto/south) .. the summit (north). Camera looks uphill toward -Z.
+  const z = (cy - def.pos[1]) * MORRO_SCALE_Z;
   return out.set(x, y, z);
 }
 
@@ -218,19 +223,174 @@ function vnoise(x: number, z: number, seed: number): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
-/** The Valão's two open drains run downhill either side of the Escadaria do Valão; the pinguelas cross them. */
-function channelX(side: -1 | 1, z: number): number {
-  return side * (2.75 + 0.35 * Math.sin(z * 0.8 + side));
-}
-/** 0..1: how deep into a Valão drain a point is. */
-export function channelWeight(x: number, z: number): number {
-  const along = smooth(-3.3, -2.3, z) * (1 - smooth(2.0, 3.0, z));
-  if (along <= 0) return 0;
-  const w = Math.max(
-    1 - smooth(0.2, 0.75, Math.abs(x - channelX(-1, z))),
-    1 - smooth(0.2, 0.75, Math.abs(x - channelX(1, z))),
-  );
-  return w * along;
+/**
+ * E3 · The shape of a morro, read off its graph: where the foot meets the avenue, where the crest is, how far the
+ * favela spreads either side at every height, where the Valão runs and where the Entradas meet the asfalto. The
+ * Ladeira Torta comes out as the hill C1 hand-tuned; the Complexo, wider and taller, gets its own.
+ */
+export class HillFrame {
+  /** The graph's uphill midpoint (pos units): world z = (cy − pos.y) · `MORRO_SCALE_Z`. */
+  readonly cy: number;
+  /** World z of the lowest sectors (the asfalto side, +Z) and of the summit (−Z). */
+  readonly zFoot: number;
+  readonly zCrest: number;
+  /** Ground height at the foot and on the crest (a plaza's top minus its lip). */
+  readonly hFoot = 0.6 - 0.12;
+  readonly hTop: number;
+  /** The heightfield's extent. */
+  readonly x0: number;
+  readonly x1: number;
+  readonly z0: number;
+  readonly z1: number;
+  /** Size against the M1 hill (1 on the Ladeira Torta), for the horizon, the city and the camera. */
+  readonly kx: number;
+  readonly kz: number;
+  /** How far the favela itself reaches either side of the middle, and that against the M1 hill's 11.22. */
+  readonly halfWidth: number;
+  readonly kw: number;
+  /** How far past the favela's reach the hill takes to fall to its flank, and the flank to the asfalto. */
+  readonly flankIn: number;
+  readonly flankOut: number;
+  /** The Valão's sector, with its drains either side (null: no Valão on this morro). */
+  readonly valao: { x: number; z: number } | null;
+  /** Where the Entradas meet the avenue (zebra crossings). */
+  readonly entradaX: number[];
+  private readonly ez0: number;
+  private readonly eStep = 0.25;
+  private readonly left: Float32Array;
+  private readonly right: Float32Array;
+
+  constructor(graph: MorroGraph) {
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let maxTier = 0;
+    for (const s of graph.sectors) {
+      minY = Math.min(minY, s.pos[1]);
+      maxY = Math.max(maxY, s.pos[1]);
+      maxTier = Math.max(maxTier, s.tier);
+    }
+    this.cy = (minY + maxY) / 2;
+    const c = graph.sectors.map((s) => sectorWorldPos(s, new THREE.Vector3(), this.cy));
+    this.zFoot = Math.max(...c.map((v) => v.z));
+    this.zCrest = Math.min(...c.map((v) => v.z));
+    this.hTop = 0.6 + maxTier * TIER_STEP_Y - 0.12;
+    const vi = graph.sectors.findIndex((s) => s.kind === 'valao');
+    this.valao = vi >= 0 ? { x: c[vi].x, z: c[vi].z } : null;
+    this.entradaX = graph.sectors.flatMap((s, i) => (s.kind === 'entrada' ? [c[i].x] : []));
+
+    // How far the favela reaches either side at every height: each plaza holds ground 2.6 past its centre,
+    // narrowing away from its own row, then smoothed so the outline winds instead of stepping.
+    this.ez0 = this.zCrest;
+    const n = Math.ceil((this.zFoot - this.zCrest) / this.eStep) + 1;
+    let L = new Float32Array(n);
+    let R = new Float32Array(n);
+    for (let k = 0; k < n; k++) {
+      const z = this.ez0 + k * this.eStep;
+      let l = Infinity;
+      let r = -Infinity;
+      for (const v of c) {
+        const fall = 0.6 * Math.max(0, Math.abs(z - v.z) - 1.0);
+        r = Math.max(r, v.x + 2.6 - fall);
+        l = Math.min(l, v.x - 2.6 + fall);
+      }
+      if (r - l < 6) {
+        const m = (l + r) / 2;
+        l = m - 3;
+        r = m + 3;
+      }
+      L[k] = l;
+      R[k] = r;
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      const L2 = new Float32Array(n);
+      const R2 = new Float32Array(n);
+      for (let k = 0; k < n; k++) {
+        let sl = 0;
+        let sr = 0;
+        let w = 0;
+        for (let j = Math.max(0, k - 8); j <= Math.min(n - 1, k + 8); j++) {
+          sl += L[j];
+          sr += R[j];
+          w++;
+        }
+        L2[k] = sl / w;
+        R2[k] = sr / w;
+      }
+      L = L2;
+      R = R2;
+    }
+    this.left = L;
+    this.right = R;
+
+    // a wider favela gets gentler flanks (and the room for them): the M1 hill keeps C1's
+    const halfW = Math.max(-Math.min(...L), Math.max(...R));
+    const kw = Math.max(1, halfW / 11.22);
+    this.flankIn = 3.0 + 1.6 * (kw - 1);
+    this.flankOut = 6.5 + 3.0 * (kw - 1);
+    const step = 0.4;
+    const xl = Math.min(...L) - this.flankOut - 0.5;
+    const xr = Math.max(...R) + this.flankOut + 0.5;
+    this.x0 = Math.floor(xl / step) * step;
+    this.x1 = Math.ceil(xr / step) * step;
+    this.z0 = this.zCrest - 10.2;
+    this.z1 = this.zFoot + 2.2;
+    this.kx = Math.max(1, Math.max(-this.x0, this.x1) / 19.2);
+    this.halfWidth = halfW;
+    this.kw = kw;
+    this.kz = Math.max(1, (this.zFoot - this.zCrest) / 17.16);
+  }
+
+  /** Uphill share: 0 at the foot, 1 on the crest. */
+  s(z: number): number {
+    return clamp01((this.zFoot - z) / Math.max(1, this.zFoot - this.zCrest));
+  }
+
+  /** The favela's left and right reach at `z` (held level past the foot and the crest). */
+  edges(z: number): [number, number] {
+    const g = clamp01((z - this.ez0) / (this.eStep * (this.left.length - 1))) * (this.left.length - 1);
+    const k = Math.min(this.left.length - 2, Math.floor(g));
+    const f = g - k;
+    if (this.left.length < 2) return [this.left[0], this.right[0]];
+    return [this.left[k] + (this.left[k + 1] - this.left[k]) * f, this.right[k] + (this.right[k + 1] - this.right[k]) * f];
+  }
+
+  /** How far outside the favela's reach a point is (negative inside). */
+  outside(x: number, z: number): number {
+    const [l, r] = this.edges(z);
+    return Math.max(x - r, l - x);
+  }
+
+  /** The Valão's two open drains run downhill either side of the Escadaria do Valão; the pinguelas cross them. */
+  channelX(side: -1 | 1, z: number): number {
+    const v = this.valao;
+    return (v ? v.x : 0) + side * (2.75 + 0.35 * Math.sin((z - (v ? v.z - 0.195 : 0)) * 0.8 + side));
+  }
+
+  /** The stretch of z (relative to the Valão) its drains run along. */
+  channelAlong(z: number): number {
+    if (!this.valao) return 0;
+    const dz = z - this.valao.z;
+    return smooth(-3.5, -2.5, dz) * (1 - smooth(1.8, 2.8, dz));
+  }
+
+  /** 0..1: how deep into a Valão drain a point is. */
+  channelWeight(x: number, z: number): number {
+    const along = this.channelAlong(z);
+    if (along <= 0) return 0;
+    const w = Math.max(
+      1 - smooth(0.2, 0.75, Math.abs(x - this.channelX(-1, z))),
+      1 - smooth(0.2, 0.75, Math.abs(x - this.channelX(1, z))),
+    );
+    return w * along;
+  }
+
+  /** Near a drain's banks (houses keep off them). */
+  nearDrain(x: number, z: number, pad: number): boolean {
+    if (!this.valao) return false;
+    const dz = z - this.valao.z;
+    if (dz <= -3.7 || dz >= 3.0) return false;
+    return Math.abs(this.channelX(-1, z) - x) < pad || Math.abs(this.channelX(1, z) - x) < pad;
+  }
 }
 
 /**
@@ -238,14 +398,18 @@ export function channelWeight(x: number, z: number): number {
  * `at()` answers for the triangulated surface exactly as it's drawn, so nothing floats or sinks.
  */
 export class MorroGround {
-  readonly x0 = -19.2;
-  readonly z0 = -18.8;
+  readonly x0: number;
+  readonly z0: number;
   readonly step = 0.4;
-  readonly nx = 96;
-  readonly nz = 74;
+  readonly nx: number;
+  readonly nz: number;
   readonly h: Float32Array;
 
-  constructor(private centers: readonly THREE.Vector3[]) {
+  constructor(private centers: readonly THREE.Vector3[], readonly frame: HillFrame) {
+    this.x0 = frame.x0;
+    this.z0 = frame.z0;
+    this.nx = Math.round((frame.x1 - frame.x0) / this.step);
+    this.nz = Math.round((frame.z1 - frame.z0) / this.step);
     this.h = new Float32Array((this.nx + 1) * (this.nz + 1));
     for (let j = 0; j <= this.nz; j++) {
       for (let i = 0; i <= this.nx; i++) this.h[j * (this.nx + 1) + i] = this.raw(this.x0 + i * this.step, this.z0 + j * this.step);
@@ -254,13 +418,13 @@ export class MorroGround {
 
   /** Inside the hill's outline (0 on the asfalto and far flanks). */
   hill(x: number, z: number): number {
-    const s = clamp01((8.6 - z) / 17.2);
-    return 1 - smooth(0.78, 1.15, Math.abs(x) / (13 - 3.5 * s));
+    return 1 - smooth(-0.6, this.frame.flankIn, this.frame.outside(x, z));
   }
 
   /** 1 where the favela stands: inside the outline, below the mata on the crest, above the asfalto. */
   inhabited(x: number, z: number): number {
-    return this.hill(x, z) * smooth(-11, -9.6, z) * (1 - smooth(9.8, 10.4, z));
+    const f = this.frame;
+    return this.hill(x, z) * smooth(f.zCrest - 2.4, f.zCrest - 1.0, z) * (1 - smooth(f.zFoot + 1.2, f.zFoot + 1.8, z));
   }
 
   /** 0..1: how much of a sector's plaza a point is on (for paving). */
@@ -271,20 +435,20 @@ export class MorroGround {
   }
 
   private raw(x: number, z: number): number {
-    const s = clamp01((8.6 - z) / 17.2);
+    const fr = this.frame;
+    const s = fr.s(z);
     let h: number;
-    if (z >= 8.6) h = 0.48 * (1 - smooth(8.6, 10.2, z));
-    else if (z >= -8.6) h = 0.48 + 4.72 * s;
+    if (z >= fr.zFoot) h = fr.hFoot * (1 - smooth(fr.zFoot, fr.zFoot + 1.6, z));
+    else if (z >= fr.zCrest) h = fr.hFoot + (fr.hTop - fr.hFoot) * s;
     else {
       // the crest behind the Topo, then the far side falls away
-      const k = -8.6 - z;
-      h = 5.2 + 1.5 * smooth(0, 4, k) - 6.7 * smooth(4.5, 10, k);
+      const k = fr.zCrest - z;
+      h = fr.hTop + 1.5 * smooth(0, 4, k) - (fr.hTop + 1.5) * smooth(4.5, 10, k);
     }
-    const ax = Math.abs(x);
     const f = this.hill(x, z);
-    const flank = h * 0.34 * (1 - smooth(14, 19, ax));
+    const flank = h * 0.34 * (1 - smooth(1.5, fr.flankOut, fr.outside(x, z)));
     h = flank + (h - flank) * f;
-    const rough = smooth(0, 0.4, h) * (1 - smooth(9.4, 10.2, z));
+    const rough = smooth(0, 0.4, h) * (1 - smooth(fr.zFoot + 0.8, fr.zFoot + 1.6, z));
     h += ((vnoise(x * 0.45 + 3.1, z * 0.45 - 1.7, 11) - 0.5) * 0.4 * f + (vnoise(x * 1.3, z * 1.3, 12) - 0.5) * 0.1) * rough;
     // terraces: retaining walls step the inhabited hill
     const inh = this.inhabited(x, z);
@@ -299,8 +463,8 @@ export class MorroGround {
       const d = Math.hypot(x - c.x, z - c.z);
       if (d < 2.6) h += (c.y - PAD_LIP - h) * (1 - smooth(1.6, 2.6, d));
     }
-    h -= 0.36 * channelWeight(x, z);
-    h *= 1 - smooth(10.2, 10.8, z);
+    h -= 0.36 * fr.channelWeight(x, z);
+    h *= 1 - smooth(fr.zFoot + 1.6, fr.zFoot + 2.2, z);
     return Math.max(0, h);
   }
 
@@ -354,13 +518,14 @@ export class MorroGround {
       const cz = (p.z + q.z + r.z) / 3;
       const cy = (p.y + q.y + r.y) / 3;
       const inh = this.inhabited(cx, cz);
-      const ch = channelWeight(cx, cz);
+      const ch = this.frame.channelWeight(cx, cz);
+      const zf = this.frame.zFoot;
       const nz = vnoise(cx * 2.1, cz * 2.1, 5);
       if (ch > 0.3) tmp.copy(C.riserDark);
       else if (n.y < 0.72) tmp.copy(inh > 0.4 ? C.riser : C.rock).lerp(C.riserDark, nz * 0.7);
       else if (this.plaza(cx, cz) > 0.5) tmp.copy(C.paving);
       else if (inh > 0.5) tmp.copy(C.floorA).lerp(C.floorB, nz);
-      else tmp.copy(cz > 4 ? C.scrub : C.mata).lerp(C.mata, cz > 4 ? 1 - smooth(4, 7, cz) : 0);
+      else tmp.copy(cz > zf - 4.6 ? C.scrub : C.mata).lerp(C.mata, cz > zf - 4.6 ? 1 - smooth(zf - 4.6, zf - 1.6, cz) : 0);
       // the foot of each retaining wall sits in its shade
       if (n.y >= 0.72 && this.at(cx, cz - 0.45) - cy > 0.22) tmp.multiplyScalar(0.72);
       tmp.multiplyScalar(0.95 + 0.1 * vnoise(cx * 5.3, cz * 5.3, 6));
@@ -475,7 +640,10 @@ function glowTexture(size = 64): THREE.DataTexture {
 /** Map overlay modes for the strategic morro (Age of Civilizations-style choropleth). */
 export type StrategicMapMode = 'political' | 'heat' | 'community' | 'economy';
 
-const MAX_SECS = 12;
+/** Province slots in the shader (the Complexo has 33). */
+export const MAX_SECS = 40;
+/** Owner code for an Ocupação in the province shader (crews are 1..5, by `FACTIONS` order). */
+const OCC_CODE = 9;
 
 interface MorroUniforms {
   uTime: { value: number };
@@ -489,14 +657,20 @@ interface MorroUniforms {
   uCalm: { value: number };
   /** 1.0 on political map, stronger on data overlays (heat / community / economy). */
   uModeMix: { value: number };
-  /** 12 sector XZ centres for contiguous Voronoi province painting & borders (0 extra draw calls). */
-  uSecPos: { value: THREE.Vector2[] };
+  /**
+   * Per province: XZ centre, owner code (0 neutral, 1..5 the crew by `FACTIONS` order, `OCC_CODE` occupied) and
+   * highlight (0 normal, 1 reachable friendly move, 2 reachable attack/ambush, 3 selected), packed in one vec4 so 40
+   * provinces fit any phone's uniform budget (0 extra draw calls).
+   */
+  uSec: { value: THREE.Vector4[] };
   /** Linear RGB fill colour for each province under the active map mode. */
   uSecCol: { value: THREE.Vector3[] };
-  /** 0 neutral, 1 bonde, 2 firma, 3 occupied. */
-  uSecOwner: { value: number[] };
-  /** 0 normal, 1 reachable friendly move, 2 reachable attack/ambush, 3 selected. */
-  uSecHL: { value: number[] };
+  /** Where the favela stops: z of the foot's fade (outer, inner) and of the crest's fade (outer, inner). */
+  uZB: { value: THREE.Vector4 };
+  /** The viewer's owner code (0 for a spectator): only their frontlines pulse. */
+  uViewer: { value: number };
+  /** How many province slots are in use (the loop stops there). */
+  uSecN: { value: number };
 }
 
 function makeMorroUniforms(): MorroUniforms {
@@ -507,19 +681,21 @@ function makeMorroUniforms(): MorroUniforms {
     uDash: { value: 0 },
     uCalm: { value: 0 },
     uModeMix: { value: 1 },
-    uSecPos: { value: Array.from({ length: MAX_SECS }, () => new THREE.Vector2(999, 999)) },
+    uSec: { value: Array.from({ length: MAX_SECS }, () => new THREE.Vector4(999, 999, 0, 0)) },
     uSecCol: { value: Array.from({ length: MAX_SECS }, () => new THREE.Vector3(0.3, 0.28, 0.25)) },
-    uSecOwner: { value: new Array<number>(MAX_SECS).fill(0) },
-    uSecHL: { value: new Array<number>(MAX_SECS).fill(0) },
+    uZB: { value: new THREE.Vector4(10.8, 9.0, -10.5, -8.6) },
+    uViewer: { value: 0 },
+    uSecN: { value: MAX_SECS },
   };
 }
 
 /** Shared GLSL Voronoi evaluator: paints contiguous provinces + crisp faction/frontline/selection borders. */
 const PROVINCE_GLSL = /* glsl */ `
-uniform vec2 uSecPos[12];
-uniform vec3 uSecCol[12];
-uniform float uSecOwner[12];
-uniform float uSecHL[12];
+uniform vec4 uSec[${MAX_SECS}];
+uniform vec3 uSecCol[${MAX_SECS}];
+uniform vec4 uZB;
+uniform float uViewer;
+uniform int uSecN;
 uniform float uModeMix;
 uniform float uCalm;
 
@@ -541,22 +717,26 @@ void evalProvince(
   float o2 = 0.0;
   float h1 = 0.0;
   float h2 = 0.0;
-  for (int i = 0; i < 12; i++) {
-    vec2 diff = wp - uSecPos[i];
+  for (int i = 0; i < ${MAX_SECS}; i++) {
+    if (i >= uSecN) break;
+    vec4 sc = uSec[i];
+    vec2 diff = wp - sc.xy;
     // Slightly compress Z distance so horizontal neighbour terraces meet cleanly.
     diff.y *= 1.06;
     float d = length(diff);
     if (d < d1) {
       d2 = d1; o2 = o1; h2 = h1;
-      d1 = d; c1 = uSecCol[i]; o1 = uSecOwner[i]; h1 = uSecHL[i];
+      d1 = d; c1 = uSecCol[i]; o1 = sc.z; h1 = sc.w;
     } else if (d < d2) {
-      d2 = d; o2 = uSecOwner[i]; h2 = uSecHL[i];
+      d2 = d; o2 = sc.z; h2 = sc.w;
     }
   }
-  mask = (1.0 - smoothstep(2.55, 3.65, d1)) * smoothstep(10.8, 9.0, p.y) * smoothstep(-10.5, -8.6, p.y);
+  mask = (1.0 - smoothstep(2.55, 3.65, d1)) * smoothstep(uZB.x, uZB.y, p.y) * smoothstep(uZB.z, uZB.w, p.y);
   fillCol = c1;
   bool owned1 = o1 > 0.5;
-  bool occ1 = o1 > 2.5;
+  bool occ1 = o1 > ${OCC_CODE - 0.5};
+  bool crew1 = owned1 && !occ1;
+  bool crew2 = o2 > 0.5 && o2 < ${OCC_CODE - 0.5};
   bool isData = uModeMix > 1.15;
   float baseFill = isData ? 0.56 : (owned1 ? 0.38 : 0.14);
   if (h1 > 2.5) baseFill = max(baseFill, 0.48);
@@ -572,14 +752,16 @@ void evalProvince(
   float gap = d2 - d1;
   float aa = max(0.035, fwidth(gap) * 1.15);
   bool diffOwner = abs(o1 - o2) > 0.25;
-  bool frontline = o1 > 0.5 && o1 < 2.5 && o2 > 0.5 && o2 < 2.5 && diffOwner;
+  // Every border between two crews is drawn; the viewer's own frontlines burn and pulse.
+  bool frontline = crew1 && crew2 && diffOwner
+    && (uViewer < 0.5 || abs(o1 - uViewer) < 0.25 || abs(o2 - uViewer) < 0.25);
   float anyHL = max(h1, h2);
   float bw = (frontline || h1 > 2.5 || h2 > 2.5) ? 0.30 : (diffOwner || anyHL > 0.5) ? 0.22 : 0.10;
   float inner = 1.0 - smoothstep(bw - aa, bw + aa, gap);
   float outerW = (h1 > 2.5) ? 0.32 : (owned1 || h1 > 0.5) ? 0.22 : 0.0;
   float outer = outerW > 0.0
     ? smoothstep(2.45 - outerW, 2.45, d1) * (1.0 - smoothstep(2.62, 2.62 + outerW * 0.9, d1))
-      * smoothstep(10.8, 9.2, p.y) * smoothstep(-10.5, -8.8, p.y)
+      * smoothstep(uZB.x, uZB.y + 0.2, p.y) * smoothstep(uZB.z, uZB.w - 0.2, p.y)
     : 0.0;
 
   float pulse = mix(0.84 + 0.16 * sin(time * 3.2), 1.0, uCalm);
@@ -613,10 +795,11 @@ function terrainMaterial(u: MorroUniforms): THREE.MeshLambertMaterial {
     sh.uniforms.uNight = u.uNight;
     sh.uniforms.uCalm = u.uCalm;
     sh.uniforms.uModeMix = u.uModeMix;
-    sh.uniforms.uSecPos = u.uSecPos;
+    sh.uniforms.uSec = u.uSec;
     sh.uniforms.uSecCol = u.uSecCol;
-    sh.uniforms.uSecOwner = u.uSecOwner;
-    sh.uniforms.uSecHL = u.uSecHL;
+    sh.uniforms.uZB = u.uZB;
+    sh.uniforms.uViewer = u.uViewer;
+    sh.uniforms.uSecN = u.uSecN;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTWPos;\nvarying vec3 vTWNor;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -646,7 +829,7 @@ ${PROVINCE_GLSL}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += tBorderGlow;`);
   };
-  mat.customProgramCacheKey = () => 'vulgo-morro-terrain-aoc-v1';
+  mat.customProgramCacheKey = () => 'vulgo-morro-terrain-aoc-v2';
   return mat;
 }
 
@@ -662,10 +845,11 @@ function facadeMaterial(u: MorroUniforms): THREE.MeshLambertMaterial {
     sh.uniforms.uTime = u.uTime;
     sh.uniforms.uCalm = u.uCalm;
     sh.uniforms.uModeMix = u.uModeMix;
-    sh.uniforms.uSecPos = u.uSecPos;
+    sh.uniforms.uSec = u.uSec;
     sh.uniforms.uSecCol = u.uSecCol;
-    sh.uniforms.uSecOwner = u.uSecOwner;
-    sh.uniforms.uSecHL = u.uSecHL;
+    sh.uniforms.uZB = u.uZB;
+    sh.uniforms.uViewer = u.uViewer;
+    sh.uniforms.uSecN = u.uSecN;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 varying vec3 vFLocal;
@@ -759,7 +943,7 @@ float fHash(vec3 p3) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += fLit * (0.45 + 1.8 * uLit);`);
   };
-  mat.customProgramCacheKey = () => 'vulgo-morro-facade-aoc-v2';
+  mat.customProgramCacheKey = () => 'vulgo-morro-facade-aoc-v3';
   return mat;
 }
 
@@ -1006,6 +1190,18 @@ interface KombiSlot {
 /** The neighbouring morros right beside this one (x, z, radius, height): wooded, so the mata grows on them. */
 const NEAR_MOUNDS: Array<[number, number, number, number]> = [[-31, -13, 13, 6.5], [31, -11, 13, 7], [-26, -30, 14, 9], [27, -30, 14, 8.5]];
 
+/** A horizon point laid out around the M1 hill, moved out to fit this one (identity on the Ladeira Torta). */
+function horizonX(f: HillFrame, x: number): number {
+  return x * f.kx;
+}
+function horizonZ(f: HillFrame, z: number): number {
+  const zc = (f.zFoot + f.zCrest) / 2;
+  return z <= 8.58 ? zc + z * f.kz : f.zFoot + (z - 8.58);
+}
+
+/** The overview camera's offset from its target on the Ladeira Torta (scaled up for a bigger morro). */
+const OVERVIEW_OFFSET = new THREE.Vector3(0.5, 13.9, 23);
+
 /** Light points that move or blink, updated every frame after the static ones. */
 const DYN_POINTS = 64;
 const MAX_KOMBIS = 4;
@@ -1019,6 +1215,8 @@ export class StrategicView {
   readonly drawCalls: number;
   /** The ground, for anything that needs to stand on the hill. */
   readonly ground: MorroGround;
+  /** The hill's shape, read off the graph. */
+  readonly frame: HillFrame;
   /** How many houses the favela, the plazas and the city came to (for tests and `?perf=1`). */
   readonly houseCount: number;
 
@@ -1072,9 +1270,13 @@ export class StrategicView {
   constructor(graph: MorroGraph = MORRO_LADEIRA_TORTA) {
     this.graph = graph;
     const rnd = visRng(701);
+    this.frame = new HillFrame(graph);
+    const fr = this.frame;
+    this.uniforms.uSecN.value = Math.min(MAX_SECS, graph.sectors.length);
+    this.uniforms.uZB.value.set(fr.zFoot + 2.22, fr.zFoot + 0.42, fr.zCrest - 1.92, fr.zCrest - 0.02);
 
     graph.sectors.forEach((s, i) => {
-      const c = sectorWorldPos(s);
+      const c = sectorWorldPos(s, new THREE.Vector3(), fr.cy);
       this.sectorCenters.push(c);
       this.sectorIndexById.set(s.id, i);
       this.kiteOwner.push(s.startOwner);
@@ -1082,9 +1284,9 @@ export class StrategicView {
       this.sectorHeat.push(10);
       this.sectorComunidade.push(58);
       this.sectorOccupied.push(false);
-      if (i < MAX_SECS) this.uniforms.uSecPos.value[i].set(c.x, c.z);
+      if (i < MAX_SECS) this.uniforms.uSec.value[i].set(c.x, c.z, 0, 0);
     });
-    this.ground = new MorroGround(this.sectorCenters);
+    this.ground = new MorroGround(this.sectorCenters, fr);
     this.glowTex = glowTexture();
 
     // 1. The hill, the asfalto, the horizon and every static prop (one mesh, AoC Voronoi province border shader)
@@ -1256,20 +1458,23 @@ export class StrategicView {
     const sodium = PAL.sodium;
 
     // the city floor under everything, then the avenue at the foot of the morro
-    b.box(-170, -0.4, -170, 170, -0.05, 170, city, city, 1);
-    b.box(-170, -0.05, 10.8, 170, 0.0, 13.4, curb, curb, 1);
-    b.box(-170, -0.05, 11.0, 170, 0.012, 12.9, asphalt, asphalt, 1);
-    for (let x = -60; x < 60; x += 0.9) b.box(x, 0.012, 11.92, x + 0.4, 0.016, 11.98, paint, paint, 1);
+    const fr = this.frame;
+    const za = fr.zFoot + 2.22;
+    const R = 170 * fr.kx;
+    b.box(-R, -0.4, -R + fr.zFoot, R, -0.05, R + fr.zFoot, city, city, 1);
+    b.box(-R, -0.05, za, R, 0.0, za + 2.6, curb, curb, 1);
+    b.box(-R, -0.05, za + 0.2, R, 0.012, za + 2.1, asphalt, asphalt, 1);
+    for (let x = -60 * fr.kx; x < 60 * fr.kx; x += 0.9) b.box(x, 0.012, za + 1.12, x + 0.4, 0.016, za + 1.18, paint, paint, 1);
     // zebra crossings where the Entradas meet the avenue
-    for (const sx of [-1, 1]) {
+    for (const ex of fr.entradaX) {
       for (let k = 0; k < 6; k++) {
-        const x = sx * 9.0 - 0.55 + k * 0.2;
-        b.box(x, 0.012, 11.05, x + 0.1, 0.016, 12.85, paint, paint, 1);
+        const x = ex - 0.55 + k * 0.2;
+        b.box(x, 0.012, za + 0.25, x + 0.1, 0.016, za + 2.05, paint, paint, 1);
       }
     }
     // avenue lamps on both kerbs
-    for (let x = -40; x <= 40; x += 2.4) {
-      for (const [z, arm] of [[10.92, 0.16], [13.28, -0.16]] as const) {
+    for (let x = -40 * fr.kx; x <= 40 * fr.kx; x += 2.4) {
+      for (const [z, arm] of [[za + 0.12, 0.16], [za + 2.48, -0.16]] as const) {
         b.box(x - 0.025, 0, z - 0.025, x + 0.025, 0.62, z + 0.025, metal, metal, 1);
         b.box(x - 0.02, 0.6, Math.min(z, z + arm), x + 0.02, 0.625, Math.max(z, z + arm), metal, metal, 1);
         lamps.push({ p: new THREE.Vector3(x, 0.6, z + arm), size: 0.95, color: sodium, night: 1 });
@@ -1278,7 +1483,7 @@ export class StrategicView {
     }
 
     // the Topo's radio mast, with its crossbars
-    const topo = this.sectorIndexById.get('topo');
+    const topo = this.sectorIndexById.get(topoIdOf(this.graph) ?? '');
     if (topo !== undefined) {
       const c = this.sectorCenters[topo];
       const mx = c.x + 0.35;
@@ -1294,10 +1499,10 @@ export class StrategicView {
       this.antennaTip.set(mx, c.y + segs * 0.58 + 0.06, mz);
       this.flags.push({ sector: topo, pole: new THREE.Vector3(c.x - 0.75, c.y, c.z + 0.55) });
     }
-    // the Mirante's water tower legs (the tank itself is a caixa d'água instance)
-    const mir = this.sectorIndexById.get('mirante');
-    if (mir !== undefined) {
-      const c = this.sectorCenters[mir];
+    // the Mirantes' water tower legs (the tank itself is a caixa d'água instance)
+    for (const ms of this.graph.sectors) {
+      if (ms.kind !== 'mirante') continue;
+      const c = this.sectorCenters[this.sectorIndexById.get(ms.id)!];
       const leg = new THREE.Color('#77736b');
       for (const [ox, oz] of [[-0.26, -0.26], [0.26, -0.26], [-0.26, 0.26], [0.26, 0.26]] as const) {
         b.box(c.x + ox - 0.045, c.y, c.z + oz - 0.045, c.x + ox + 0.045, c.y + 0.62, c.z + oz + 0.045, leg, leg, 0.8);
@@ -1352,7 +1557,9 @@ export class StrategicView {
       [-100, -75, 30, 10], [-55, -18, 14, 7], [52, -12, 15, 8], [-62, 18, 12, 5], [66, 22, 12, 5],
     ];
     const lightCols = [sodium, new THREE.Color('#ffd7a0'), new THREE.Color('#fff2dc'), new THREE.Color('#ff9f5a')];
-    for (const [cx, cz, r, hgt] of mounds) {
+    for (const [mx0, mz0, r, hgt] of mounds) {
+      const cx = horizonX(fr, mx0);
+      const cz = horizonZ(fr, mz0);
       parts.push(moundGeometry(cx, cz, r, hgt, rnd, far));
       const n = Math.round(r * 6);
       for (let k = 0; k < n; k++) {
@@ -1369,10 +1576,10 @@ export class StrategicView {
       }
     }
     // the city's street lights, in a grid beyond the hill
-    for (let k = 0; k < 700; k++) {
-      const x = (rnd() - 0.5) * 100;
-      const z = 3 + rnd() * 40;
-      if (Math.abs(x) < 20 && z < 14) continue;
+    for (let k = 0; k < Math.round(700 * fr.kx); k++) {
+      const x = (rnd() - 0.5) * 100 * fr.kx;
+      const z = fr.zFoot - 5.58 + rnd() * 40;
+      if (z < fr.zFoot + 5.4 && fr.outside(x, z) < 6) continue;
       lamps.push({ p: new THREE.Vector3(Math.round(x / 3) * 3, 0.25 + rnd() * 0.4, z), size: 0.34, color: lightCols[k % lightCols.length], night: 1 });
     }
 
@@ -1388,12 +1595,13 @@ export class StrategicView {
     const col: number[] = [];
     const water = new THREE.Color('#1c2b28');
     const scum = new THREE.Color('#4a5446');
-    for (const side of [-1, 1] as const) {
-      for (let z = -3.0; z < 2.7; z += 0.1) {
+    const fr = this.frame;
+    for (const side of fr.valao ? ([-1, 1] as const) : []) {
+      for (let z = fr.valao!.z - 3.195; z < fr.valao!.z + 2.505; z += 0.1) {
         const z1 = z + 0.1;
         for (const [w0, w1, c] of [[-0.24, 0.24, water], [-0.3, -0.24, scum], [0.24, 0.3, scum]] as const) {
-          const xa = channelX(side, z);
-          const xb = channelX(side, z1);
+          const xa = fr.channelX(side, z);
+          const xb = fr.channelX(side, z1);
           const ya = this.ground.at(xa, z) + 0.035;
           const yb = this.ground.at(xb, z1) + 0.035;
           const q = [[xa + w0, ya, z], [xa + w1, ya, z], [xb + w1, yb, z1], [xa + w0, ya, z], [xb + w1, yb, z1], [xb + w0, yb, z1]];
@@ -1536,7 +1744,7 @@ export class StrategicView {
       const z = z0 + dz * s;
       const t = s / len;
       let y = this.ground.at(x, z) + 0.07;
-      if (kind === 'pinguela') y += 0.36 * channelWeight(x, z) + 0.05 * Math.sin(Math.PI * t);
+      if (kind === 'pinguela') y += 0.36 * this.frame.channelWeight(x, z) + 0.05 * Math.sin(Math.PI * t);
       else if (kind === 'laje') y += 0.3 + 0.34 * Math.abs(Math.sin(3 * Math.PI * t));
       return out.set(x, y, z);
     };
@@ -1574,8 +1782,10 @@ export class StrategicView {
   /** The favela between the plazas: houses packed along the contours, clear of the plazas, paths and the Valão. */
   private fillFavela(rnd: () => number): void {
     const sp = 0.47;
-    for (let z = -11; z < 10.2; z += sp) {
-      for (let x = -15; x < 15; x += sp) {
+    const fr = this.frame;
+    for (let z = fr.zCrest - 2.42; z < fr.zFoot + 1.62; z += sp) {
+      const [l, r] = fr.edges(z);
+      for (let x = l - 1.4; x < r + 1.4; x += sp) {
         const px = x + (rnd() - 0.5) * sp * 0.6;
         const pz = z + (rnd() - 0.5) * sp * 0.4;
         const inh = this.ground.inhabited(px, pz);
@@ -1585,9 +1795,8 @@ export class StrategicView {
         const half = Math.max(sx, sz) * 0.5;
         let nearPad = false;
         for (const c of this.sectorCenters) if (Math.hypot(px - c.x, pz - c.z) < PAD_CLEAR + half) nearPad = true;
-        if (nearPad || this.linkClearance(px, pz) < 0.2 + half || channelWeight(px, pz) > 0.01) continue;
-        if (Math.abs(channelX(-1, pz) - px) < 0.5 + half && pz > -3.5 && pz < 3.2) continue;
-        if (Math.abs(channelX(1, pz) - px) < 0.5 + half && pz > -3.5 && pz < 3.2) continue;
+        if (nearPad || this.linkClearance(px, pz) < 0.2 + half || fr.channelWeight(px, pz) > 0.01) continue;
+        if (fr.nearDrain(px, pz, 0.5 + half)) continue;
         const tall = rnd();
         const sy0 = tall > 0.92 ? 0.55 + rnd() * 0.2 : 0.22 + rnd() * 0.3;
         const { y, sy } = this.onSlope(px, pz, sx, sz, sy0);
@@ -1599,17 +1808,19 @@ export class StrategicView {
 
   /** The asfalto's city: blocks of prédios beyond the avenue and around the hill's foot. */
   private fillCity(rnd: () => number): void {
+    const fr = this.frame;
+    const av = fr.zFoot + 2.22;
     const blocks = (xa: number, xb: number, za: number, zb: number, h0: number, h1: number): void => {
       for (let bz = za; bz < zb; bz += 2.6) {
         for (let bx = xa; bx < xb; bx += 2.6) {
-          if (Math.abs(bx) < 19.5 && bz < 10.4) continue;
+          if (bz < av - 0.4 && fr.outside(bx + 1.3, bz + 1.3) < 6.6) continue;
           const n = 1 + Math.floor(rnd() * 3);
           for (let k = 0; k < n; k++) {
             const sx = 0.6 + rnd() * 1.0;
             const sz = 0.6 + rnd() * 0.9;
             const x = bx + 0.3 + rnd() * (2.0 - sx) + sx / 2;
             const z = bz + 0.3 + rnd() * (2.0 - sz) + sz / 2;
-            if (z > 10.3 && z < 14.0) continue;
+            if (z > av - 0.5 && z < av + 3.2) continue;
             const sy = h0 + Math.pow(rnd(), 2) * (h1 - h0);
             const color = CITY_TONES[Math.floor(rnd() * CITY_TONES.length)].clone().multiplyScalar(0.62);
             this.addHouse({ x, z, y: -0.05, sx, sy, sz, rot: 0, sector: -1, grow: false, color }, 0.05, rnd);
@@ -1617,39 +1828,42 @@ export class StrategicView {
         }
       }
     };
-    blocks(-40, 40, 14.2, 29, 0.35, 1.5);
-    blocks(-40, -19, 3, 10.4, 0.35, 1.3);
-    blocks(19, 40, 3, 10.4, 0.35, 1.3);
+    const W = 40 * fr.kx;
+    blocks(-W, W, av + 3.4, av + 18.2, 0.35, 1.5);
+    blocks(-W, W, fr.zFoot - 5.58, av - 0.4, 0.35, 1.3);
   }
 
   private buildMata(rnd: () => number): THREE.InstancedMesh {
     const spots: Array<{ x: number; z: number; s: number; c: THREE.Color }> = [];
     const greens = ['#1d3a22', '#24452a', '#2c5030', '#1a3320', '#33582f', '#3d5a2a'].map((c) => new THREE.Color(c));
     const sp = 0.95;
-    for (let z = -18.5; z < 9; z += sp) {
-      for (let x = -18.8; x < 18.8; x += sp) {
+    const fr = this.frame;
+    for (let z = fr.z0 + 0.3; z < fr.zFoot + 0.42; z += sp) {
+      for (let x = fr.x0 + 0.4; x < fr.x1 - 0.4; x += sp) {
         const px = x + (rnd() - 0.5) * sp;
         const pz = z + (rnd() - 0.5) * sp;
         const inh = this.ground.inhabited(px, pz);
-        const forest = pz < -9.8 || (inh < 0.6 && pz < 5.5) || (inh < 0.35 && pz < 8.5);
+        const forest = pz < fr.zCrest - 1.22 || (inh < 0.6 && pz < fr.zFoot - 3.08) || (inh < 0.35 && pz < fr.zFoot - 0.08);
         const mango = inh > 0.9 && rnd() < 0.018;
         if (!forest && !mango) continue;
         if (this.ground.at(px, pz) < 0.05) continue;
         let nearPad = false;
         for (const c of this.sectorCenters) if (Math.hypot(px - c.x, pz - c.z) < PAD_R + 0.4) nearPad = true;
         if (nearPad || this.linkClearance(px, pz) < 0.3) continue;
-        if (mango && channelWeight(px, pz) > 0) continue;
+        if (mango && fr.channelWeight(px, pz) > 0) continue;
         spots.push({ x: px, z: pz, s: mango ? 0.32 + rnd() * 0.12 : 0.56 + rnd() * 0.6, c: greens[Math.floor(rnd() * greens.length)] });
       }
     }
     const heights: number[] = spots.map((sp2) => this.ground.at(sp2.x, sp2.z));
-    for (const [mx, mz, r, hgt] of NEAR_MOUNDS) {
+    for (const [mx0, mz0, r, hgt] of NEAR_MOUNDS) {
+      const mx = horizonX(fr, mx0);
+      const mz = horizonZ(fr, mz0);
       for (let k = 0; k < r * 5; k++) {
         const ang = rnd() * Math.PI * 2;
         const t = Math.sqrt(rnd()) * 0.8;
         const x = mx + Math.sin(ang) * r * t;
         const z = mz + Math.cos(ang) * r * t * 0.7;
-        if (Math.abs(x) < 19.4 && z > -18.8) continue;
+        if (x > fr.x0 - 0.2 && x < fr.x1 + 0.2 && z > fr.z0) continue;
         spots.push({ x, z, s: 1.1 + rnd() * 0.9, c: greens[Math.floor(rnd() * greens.length)] });
         heights.push(hgt * (1 - t * t) * 0.9 - 0.25);
       }
@@ -1703,7 +1917,7 @@ export class StrategicView {
   private rebuildLinks(viewer: FactionId | null, state?: MorroState): void {
     const pos: number[] = [];
     const col: number[] = [];
-    const ownsTopo = viewer && state ? state.sectors['topo']?.owner === viewer : true;
+    const ownsTopo = viewer && state ? state.sectors[topoIdOf(this.graph) ?? '']?.owner === viewer : true;
     const sel = this.selectedSectorId;
     const p0 = new THREE.Vector3();
     const p1 = new THREE.Vector3();
@@ -1765,21 +1979,19 @@ export class StrategicView {
     const mode = this._mapMode;
     this.uniforms.uModeMix.value = mode === 'political' ? 1.0 : 1.38;
     const cols = this.uniforms.uSecCol.value;
-    const owners = this.uniforms.uSecOwner.value;
-    const hls = this.uniforms.uSecHL.value;
+    const sec = this.uniforms.uSec.value;
     const c = this.tmpColor;
+    this.uniforms.uViewer.value = this.viewerFaction ? FACTIONS.indexOf(this.viewerFaction) + 1 : 0;
     for (let i = 0; i < MAX_SECS; i++) {
       const def = this.graph.sectors[i];
       if (!def) {
-        this.uniforms.uSecPos.value[i].set(999, 999);
-        owners[i] = 0;
-        hls[i] = 0;
+        sec[i].set(999, 999, 0, 0);
         continue;
       }
       const owner = this.sectorOwner[i];
       const occ = this.sectorOccupied[i];
-      owners[i] = occ ? 3 : owner === 'bonde' ? 1 : owner === 'firma' ? 2 : 0;
-      hls[i] = def.id === this.selectedSectorId
+      sec[i].z = occ ? OCC_CODE : owner ? FACTIONS.indexOf(owner) + 1 : 0;
+      sec[i].w = def.id === this.selectedSectorId
         ? 3
         : this.attackTargets.has(def.id)
           ? 2
@@ -1788,8 +2000,7 @@ export class StrategicView {
             : 0;
       if (mode === 'political') {
         if (occ) c.set('#a82e2b');
-        else if (owner === 'bonde') c.set('#e06834');
-        else if (owner === 'firma') c.set('#358fd6');
+        else if (owner) c.set(FACTION_STYLE[owner].ui);
         else c.set('#8f887a');
       } else if (mode === 'heat') {
         const h = this.sectorHeat[i];
@@ -2201,7 +2412,7 @@ export class StrategicView {
     const thits = this.raycaster.intersectObject(this.terrainMesh, false);
     if (thits.length === 0) return null;
     const pt = thits[0].point;
-    if (pt.z > 10.6 || pt.z < -10.4) return null;
+    if (pt.z > this.frame.zFoot + 2.02 || pt.z < this.frame.zCrest - 1.82) return null;
     let best = -1;
     let bestD = 3.25;
     for (let i = 0; i < this.sectorCenters.length; i++) {
@@ -2222,12 +2433,48 @@ export class StrategicView {
     return out.copy(this.sectorCenters[idx]);
   }
 
-  /** Recommended strategic overview camera pose for framing the full 12-sector hillside. */
+  /** How much bigger this morro is than the Ladeira Torta (1 there): the stage widens its zoom and shadow box. */
+  get scale(): number {
+    return Math.max(this.frame.kx, this.frame.kz);
+  }
+
+  /**
+   * How much further back the whole-morro shot stands than the M1 one (the favela's width or depth, whichever is
+   * more). The stage thins the fog by the same factor, so the crest doesn't sink into it from back there.
+   */
+  get viewScale(): number {
+    return Math.max(this.frame.kw, this.frame.kz);
+  }
+
+  /** Recommended strategic overview camera pose, framing the whole hillside. */
   overviewPose(): { position: THREE.Vector3; target: THREE.Vector3 } {
-    return {
-      position: new THREE.Vector3(0.5, 16.5, 22.5),
-      target: new THREE.Vector3(0, 2.6, -0.5),
-    };
+    const f = this.frame;
+    const target = new THREE.Vector3(0, (f.hFoot + f.hTop) / 2 - 0.24, (f.zFoot + f.zCrest) / 2 - 0.5);
+    return { position: target.clone().add(OVERVIEW_OFFSET.clone().multiplyScalar(this.viewScale)), target };
+  }
+
+  /**
+   * E3 · A pose framing a handful of sectors (the player's turf and what borders it): on the Complexo the game opens
+   * on a small crew's corner of a big morro, with the rest of it rising behind. Never wider than the overview.
+   */
+  focusPose(sectorIds: readonly string[]): { position: THREE.Vector3; target: THREE.Vector3 } {
+    const pts = sectorIds.flatMap((id) => {
+      const i = this.sectorIndexById.get(id);
+      return i === undefined ? [] : [this.sectorCenters[i]];
+    });
+    if (pts.length === 0) return this.overviewPose();
+    const lo = new THREE.Vector3(Infinity, Infinity, Infinity);
+    const hi = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+    for (const p of pts) {
+      lo.min(p);
+      hi.max(p);
+    }
+    const target = lo.clone().add(hi).multiplyScalar(0.5);
+    target.y -= 0.4;
+    // the overview's offset frames a hill ~13 units across its half-diagonal; keep the same margin around the turf
+    const r = Math.max(hi.x - lo.x, (hi.z - lo.z) * 1.4) * 0.5 + PAD_R + 2.2;
+    const k = Math.min(this.viewScale, Math.max(0.62, r / 13));
+    return { position: target.clone().add(OVERVIEW_OFFSET.clone().multiplyScalar(k)), target };
   }
 
   /** Start the smooth strategic → tactical dive into a sector. */

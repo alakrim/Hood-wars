@@ -425,7 +425,11 @@ export function campHeard(
     const cue = CHRON_CUE[e.kind];
     if (!cue) continue;
     if (cue === 'operacao' || cue === 'ocupacao') opNow = true;
-    const ours = cue === 'denuncia' ? m.sectors[e.sectorId ?? '']?.owner !== viewer : e.faction === viewer;
+    // A clean Denúncia names nobody. With two crews, one that didn't land on us was ours; with more (E1), anyone
+    // could have made the call, so the radio only speaks up when it landed on us.
+    const notOnUs = m.sectors[e.sectorId ?? '']?.owner !== viewer;
+    if (cue === 'denuncia' && notOnUs && (m.factionOrder?.length ?? 2) > 2) continue;
+    const ours = cue === 'denuncia' ? notOnUs : e.faction === viewer;
     const side: CampSide = ours ? 'us' : 'them';
     const k = `${cue}.${side}`;
     if (!found.has(k)) found.set(k, { cue, side, p: { sector: String(e.params.sector ?? '') } });
