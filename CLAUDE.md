@@ -21,7 +21,7 @@ The tone is heavy and realistic. The game is **Carioca Brazilian Portuguese firs
 |---|---|
 | `npm install` | Deps (Node 20+; developed on 22) |
 | `npm run dev` | Vite dev server on :5173 (`--host`, so phones on the LAN can open it) |
-| `npm test` | Vitest: 199 tests across 20 suites (sim, heroes, strategic, complexo, bridge, arsenal, storage, banter, render, readability, polish, audio, tutorial) |
+| `npm test` | Vitest: 200 tests across 20 suites (sim, heroes, strategic, complexo, bridge, arsenal, storage, banter, render, readability, polish, audio, tutorial) |
 | `npm run typecheck` | App tsconfig, then `tsconfig.sim.json`, which has **no DOM lib** |
 | `npm run sim:batch -- 20` | Balance harness: 3 AI attack plans × 3 defense plans × N seeds (~40 ms/battle). `--map all`, `--tod all` |
 | `npm run camp:batch -- 60` | Campaign harness: whole AI-only campaigns on the Complexo (~23 ms each). `--graph=ladeira-torta`, `--calibrate`, `--tactical`, `--dump=file` |
@@ -252,7 +252,7 @@ phone-landscape viewport like 844×390 (`locale: 'pt-BR'` to see Carioca).
     stingers);
   - E5 `camp:batch`.
   - Old saves migrate and stay on the 12-sector hill.
-- **Checks:** 199 tests green across 20 suites, `typecheck` (app + sim) clean, Vite build clean, the 36-cell
+- **Checks:** 200 tests green across 20 suites, `typecheck` (app + sim) clean, Vite build clean, the 36-cell
   `sim:batch` matrix identical to the baseline above. Production build at `q=high` (C8 audit): menu 32 scene draws,
   morro 13, deploy 31, battle 30; service worker `activated`, offline reload boots, 0 console errors, 0 failed
   requests. The Complexo morro is also 13 scene draws at `q=high` (~4,200 houses, 245k triangles).

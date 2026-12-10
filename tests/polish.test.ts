@@ -1,7 +1,9 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WEAPON_MODELS } from '../src/content/weapons';
 import { EN } from '../src/i18n/en';
 import { PT } from '../src/i18n/pt';
+import { VOICE_PT } from '../src/i18n/voice.pt';
 import { LINK_HEX } from '../src/render/strategic';
 import { createCampaign, type ChronicleEntry, type MorroState } from '../src/sim/strategic/index';
 import { assignTemplate } from '../src/ui/deploy';
@@ -175,5 +177,23 @@ describe('C4 · strings and legend', () => {
       expect(en[`camp.link.${k}.d`]).toBeTruthy();
       expect(LINK_HEX[k as keyof typeof LINK_HEX].color).toMatch(/^#[0-9a-f]{6}$/);
     }
+  });
+});
+
+describe('i18n · every key the code asks for exists', () => {
+  it('each literal t(\'…\') key in the UI, render, content and audio code has a pt and an en string', () => {
+    const pt = { ...PT, ...VOICE_PT } as Record<string, string>;
+    const en = EN as Record<string, string>;
+    const missing: string[] = [];
+    for (const dir of ['src/ui', 'src/render', 'src/content', 'src/audio']) {
+      for (const f of readdirSync(dir)) {
+        if (!f.endsWith('.ts')) continue;
+        const src = readFileSync(`${dir}/${f}`, 'utf8');
+        for (const m of src.matchAll(/\bt\(\s*'([a-zA-Z0-9_.]+)'/g)) {
+          if (!(m[1] in pt) || !(m[1] in en)) missing.push(`${dir}/${f}: ${m[1]}`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
   });
 });
