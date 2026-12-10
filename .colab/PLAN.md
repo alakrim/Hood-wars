@@ -713,3 +713,56 @@ release claim & push). Gemini holds **zero** active claims right now so you have
   5. Update `README.md` (gallery + Phase C highlights) and `CLAUDE.md` (current status, counts, draw-call table,
      updated code map), merge `--no-ff`, release all claims, and push.
 
+
+---
+
+## 10. Phase E · *O Complexo* (the human's direction after T1)
+
+> "We should have a BIG morro, where many other factions and areas exist, and our starting position is of a small
+> gang that dominates something very small and grow from there."
+
+Claude leads this phase. The 12-sector *Morro da Ladeira Torta* stays as the legacy graph: old saves and the existing
+tests keep it. New campaigns start on the big complexo.
+
+### E1 · N-faction strategic sim *(pure, `src/sim/strategic/`)*
+- `FactionId` grows past two. Every `MorroState` carries all of them; `state.factionOrder` lists who plays, and
+  `state.graphId` names the graph. Legacy saves default to `['bonde', 'firma']` on `'ladeira-torta'`.
+- Engine defaults read the graph from the state (`graphOf(state)`), so callers can't mix graphs.
+- Per-graph `setup` (factions, spawns, starting cash, Dono target, turn limit) replaces the hardcoded spawns. The legacy
+  setup reproduces today's game exactly.
+- Two-faction assumptions go:
+  - Denúncia hits any rival;
+  - the loser is the other side of the fight;
+  - victory is computed over N factions;
+  - a faction left without sectors is out (chronicle + radio);
+  - the player wiped out is the defeat.
+- AI personalities (territorial, expansionist, milícia, opportunist), grudges against whoever hit them, and attention
+  that grows with your size. A small crew flies under the radar until it bites.
+- Off-screen Confrontos (AI vs AI) resolve with a seeded strategic auto-resolve, calibrated against the tactical sim.
+
+### E2 · *Complexo da Ladeira Torta* *(content, pure)*
+- 36 named fictional sectors over 7 tiers, one Topo, several Bocas Principais, Entradas on the asfalto.
+- Five factions:
+  - **Bonde da Ladeira** (you): 2 sectors, 4 squads, Mira + Gato;
+  - **Turma do Areal**: a peer crew next door;
+  - **Bonde Novo**: expansionist;
+  - **Velha Guarda**: territorial, holds the high morro;
+  - **Firma do Valão**: the milícia, the biggest power, on the asfalto side.
+- Many neutral areas to grow into.
+
+### E3 · Renderer for any graph *(`src/render/strategic.ts`)*
+- The ground, outline, plazas, houses, mata and camera come from the graph's bounds instead of the hand-tuned hill.
+- The province shader handles 40 sectors and N owner colours.
+- Draw budget stays ≤ 20 on the morro.
+
+### E4 · Campaign UI for N factions
+- Rival roster with colours and sizes, top bar and legend, sector panel owner.
+- AI-vs-AI fights reported on the radio and in the Crônica.
+- Intro framing: "you are nobody yet".
+- Defeat when the bonde is wiped out; save summary; i18n pt + en.
+
+### E5 · Campaign harness
+- `npm run camp:batch`: AI-only full campaigns across seeds. It reports win reasons, faction survival, the small
+  crew's growth curve, and turns per campaign.
+
+### E6 · Docs, screenshots, APK, merge

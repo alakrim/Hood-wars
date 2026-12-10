@@ -518,3 +518,4 @@ follows him; `tests/tutorial.test.ts` (13 tests) plays it through the real sim. 
 `assignTemplate(..., byId)` and `autoFill(..., keep)` (only used by the tutorial, so normal Auto is unchanged);
 `DeployGuide`/`BattleGuide` hooks in `deploy.ts`/`battle.ts`; a coach outro in `showResult`. If the map, plans, kits
 or combat numbers change and that test fails, re-pick `TUTORIAL.seed`. The 36-cell `sim:batch` matrix is unchanged.
+| E1+E2 (N-faction strategic sim + the big Complexo graph) | `src/sim/strategic/`, `src/content/` (new complexo), `tests/strategic*.ts`, `tests/complexo.test.ts` | Claude | 🔨 working |
