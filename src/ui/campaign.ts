@@ -1441,7 +1441,7 @@ export class CampaignScreen {
             h('div', { class: 'row2', style: 'margin-top:12px' },
               h('button', { class: 'btn ghost', onclick: () => showMemorial(this.app.ui, this.bundle.heroes) }, t('memorial.title')),
               h('button', { class: 'btn', onclick: () => this.app.startCampaign(true) }, t('camp.newGame')),
-              h('button', { class: 'btn ghost', onclick: () => this.app.menu() }, t('result.menu'))))),
+              h('button', { class: 'btn ghost', onclick: () => this.app.menu() }, t('res.menu'))))),
       );
       return;
     }

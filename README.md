@@ -240,7 +240,7 @@ npm run dev          # http://localhost:5173. Also served on your LAN: open it o
 
 | Command | What it does |
 |---|---|
-| `npm test` | Vitest (199 tests across 20 suites): sim rules, determinism, purity; mapgen; time of day; banter/Resenha/voice, morro radio, Caramelo intel; persistent heroes & perks; strategic sim (Denúncia/Carregamento/Baile); the Complexo (N crews, grudges, elimination, off-screen fights, legacy saves); Arsenal; IndexedDB storage; audio cues; AO/noise/humanoid; strategic renderer & dive on both morros; decor; Director Cam; tactical readability; UI polish (gun art, stingers, Auto-posicionar); the guided first fight played through the sim |
+| `npm test` | Vitest (200 tests across 20 suites): sim rules, determinism, purity; mapgen; time of day; banter/Resenha/voice, morro radio, Caramelo intel; persistent heroes & perks; strategic sim (Denúncia/Carregamento/Baile); the Complexo (N crews, grudges, elimination, off-screen fights, legacy saves); Arsenal; IndexedDB storage; audio cues; AO/noise/humanoid; strategic renderer & dive on both morros; decor; Director Cam; tactical readability; UI polish (gun art, stingers, Auto-posicionar); the guided first fight played through the sim |
 | `npm run sim:batch -- 20` | **Balance harness:** every AI attack plan vs every defense plan. Add `--map all` and/or `--tod all` |
 | `npm run camp:batch -- 60` | **Campaign harness:** whole AI-only campaigns on the Complexo (~23 ms each): who wins and how, who gets wiped out and when, who takes from whom, the bonde's growth by day. `--graph=ladeira-torta` for the old hill |
 | `npm run typecheck` | Typechecks the app, then the sim **without DOM types** (the rules can never touch rendering) |
