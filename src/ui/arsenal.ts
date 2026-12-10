@@ -7,7 +7,7 @@ import {
   type ArsenalState,
   type WeaponRecord,
 } from '../sim/strategic/arsenal';
-import { MORRO_LADEIRA_TORTA, sectorDefById, type FactionId, type MorroState } from '../sim/strategic/index';
+import { graphOf, sectorDefById, type FactionId, type MorroState } from '../sim/strategic/index';
 import { getLang, t } from '../i18n';
 import { h } from './dom';
 import { weaponSvg } from './weaponSvg';
@@ -63,7 +63,7 @@ export function showArsenalModal(
       const sel = h('select', { class: 'arsenal-sel' }) as HTMLSelectElement;
       sel.append(h('option', { value: '' }, t('arsenal.unassigned')));
       for (const sq of mySquads) {
-        const sec = sectorDefById(MORRO_LADEIRA_TORTA, sq.sectorId).name;
+        const sec = sectorDefById(graphOf(morro), sq.sectorId).name;
         const heroTag = sq.heroes[0] ? ` (${sq.heroes[0].vulgo})` : '';
         const opt = h('option', { value: sq.id }, `${t(`kit.${sq.kit}`)}${heroTag} · ${sec}`) as HTMLOptionElement;
         if (w.squadId === sq.id) opt.selected = true;
@@ -132,7 +132,7 @@ export function showArsenalModal(
       body.append(h('div', { class: 'note modal-note', style: 'grid-column:1/-1;margin:0 0 2px' }, t('arsenal.marketHint', { cash, heat: morro.atencao })));
       const hubSector =
         Object.values(morro.sectors).find((s) => s.owner === faction)?.id ?? 'boca-sul';
-      const hubName = sectorDefById(MORRO_LADEIRA_TORTA, hubSector).name;
+      const hubName = sectorDefById(graphOf(morro), hubSector).name;
       for (const o of offers) {
         const m = WEAPON_MODELS[o.modelId];
         const canBuy = cash >= o.price;

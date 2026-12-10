@@ -402,7 +402,7 @@ export class App {
   }
 
   private saveLine(s: SaveSummary): string {
-    return t('menu.continue.sub', { day: s.day, tod: t(`tod.${s.tod}`), b: s.bondeSectors, f: s.firmaSectors });
+    return t('menu.continue.sub', { day: s.day, tod: t(`tod.${s.tod}`), b: s.bondeSectors, n: s.totalSectors });
   }
 
   /** A grounded yes/no on top of whatever is showing. */

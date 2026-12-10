@@ -39,12 +39,16 @@ import {
   COSTS,
   createCampaign,
   denunciaTraceChance,
-  DONO_SECTOR_TARGET,
+  activeFactions,
+  autoResolveConfronto,
+  DEFAULT_CAMPAIGN_GRAPH,
+  donoTargetOf,
   DONO_STREAK_TARGET,
+  graphOf,
   linkOtherEnd,
   linksOfSector,
   mapDefKey,
-  MORRO_LADEIRA_TORTA,
+  migrateMorroState,
   planAiOrders,
   ATTACK_BY_LINK,
   resolveOrders,
@@ -52,17 +56,20 @@ import {
   sectorMapDef,
   squadsInSector,
   submitOrders,
+  topoIdOf,
   validateOrder,
   visibleConvoys,
   type Confronto,
   type ConfrontoBrief,
   type FactionId,
   type LinkKind,
+  type MorroGraph,
   type MorroState,
   type OperacaoPosture,
   type StrategicOrder,
 } from '../sim/strategic/index';
 import { audio } from '../audio';
+import { FACTION_STYLE } from '../content/factions';
 import { LINK_HEX, StrategicView, type StrategicMapMode } from '../render/strategic';
 import { presetFor } from '../render/timeOfDay';
 import { t } from '../i18n';
@@ -78,7 +85,6 @@ import type { CampaignResultInfo } from './result';
 
 export const AUTOSAVE_SLOT = 'autosave';
 const PLAYER_FACTION: FactionId = 'bonde';
-const AI_FACTION: FactionId = 'firma';
 const RECRUIT_KITS: readonly KitId[] = ['cria', 'olheiro', 'contencao', 'barricadeiro'];
 const POSTURES: readonly OperacaoPosture[] = ['entocar', 'dispersar', 'segurar'];
 const LINK_KINDS: readonly LinkKind[] = ['acesso', 'beco', 'pinguela', 'laje', 'trilha'];
@@ -88,7 +94,7 @@ const MAP_MODES: readonly StrategicMapMode[] = ['political', 'heat', 'community'
 function projectManhaEconomy(state: MorroState, faction: FactionId): { gross: number; upkeep: number; net: number; mp: number } {
   let gross = 0;
   let mp = 0;
-  for (const def of MORRO_LADEIRA_TORTA.sectors) {
+  for (const def of graphOf(state).sectors) {
     const st = state.sectors[def.id];
     if (!st || st.owner !== faction || st.occupiedUntilTurn >= state.turn) continue;
     const scarPenalty = st.scarCells.length > 0 ? 0.8 : 1;
@@ -118,6 +124,8 @@ function linkSwatch(k: LinkKind): HTMLElement {
 }
 
 const HINT_CAMP = 'vulgo.hint.camp';
+/** E4 · The Complexo has its own first-turn line (who you are on it), even for players who saw the M1 one. */
+const HINT_COMPLEXO = 'vulgo.hint.complexo';
 const hintSeen = (key: string): boolean => {
   try {
     return localStorage.getItem(key) === '1';
@@ -197,12 +205,17 @@ export function confrontoSetup(bundle: CampaignBundle, brief: ConfrontoBrief): C
   };
 }
 
-export function createNewCampaignBundle(seed: number): CampaignBundle {
+/**
+ * A new campaign: since E2 it's the Complexo da Ladeira Torta (33 sectors, five crews), where the bonde starts as the
+ * smallest crew on the hill, two becos at its foot. `graph` picks another morro (tests, the old M1 hill).
+ */
+export function createNewCampaignBundle(seed: number, graph: MorroGraph = DEFAULT_CAMPAIGN_GRAPH): CampaignBundle {
   const sectorNames: Record<string, string> = {};
-  for (const s of MORRO_LADEIRA_TORTA.sectors) sectorNames[s.id] = s.name;
+  for (const s of graph.sectors) sectorNames[s.id] = s.name;
   const heroes = createStarterRoster(HEROES);
   const morro = createCampaign({
     seed,
+    graph,
     heroes: {
       bonde: [HEROES.mira, HEROES.gato],
       firma: [HEROES.muralha, HEROES.tubarao],
@@ -216,7 +229,8 @@ export async function loadSavedCampaignBundle(): Promise<CampaignBundle | null> 
   const save: CampaignSave | null = await loadCampaign(AUTOSAVE_SLOT);
   if (!save) return null;
   const heroes = (save.heroes as HeroRoster | undefined) ?? createStarterRoster(HEROES);
-  return { morro: save.morro, arsenal: save.arsenal, heroes, liveConfronto: save.liveConfronto };
+  // A save from before E1 is the 12-sector Ladeira Torta with two crews: it carries on there.
+  return { morro: migrateMorroState(save.morro), arsenal: save.arsenal, heroes, liveConfronto: save.liveConfronto };
 }
 
 /**
@@ -247,38 +261,23 @@ export class CampaignScreen {
   private hint: HTMLElement | null = null;
 
   private view: StrategicView;
-  private selectedId: string | null = 'boca-sul';
+  private selectedId: string | null = null;
+  /** E3 · The camera: on the player's corner of the morro, or pulled back over all of it. */
+  private camMode: 'home' | 'all' = 'home';
   private draftOrders: StrategicOrder[] = [];
   private unhook: () => void;
   private diving = false;
   private tmpPos = new THREE.Vector3();
 
   constructor(private app: App, private bundle: CampaignBundle) {
-    this.view = new StrategicView(MORRO_LADEIRA_TORTA);
+    this.view = new StrategicView(this.graph);
     this.app.stage.setStrategic(this.view);
     this.app.stage.applyPreset(presetFor(this.morro.tod));
-
-    const pose = this.view.overviewPose();
     this.app.stage.controls.autoRotate = false;
-    // C4 (C1 framing): slide the morro left by the share of the screen the sector panel covers, so the badges on
-    // the right (the Firma's side) clear it. Tuned at 844 px wide, where the panel takes ~31%.
-    // In portrait the panel is a bottom sheet instead: no slide, but step back so more of the morro is in frame.
-    const w = Math.max(320, this.app.ui.clientWidth || window.innerWidth);
-    const hgt = Math.max(320, this.app.ui.clientHeight || window.innerHeight);
-    const portrait = hgt > w;
-    const k = portrait ? 0 : Math.min(1.15, ((Math.min(256, w * 0.33) + 10) / w) / 0.315);
-    const ctl = this.app.stage.controls;
-    const cam = this.app.stage.camera;
-    ctl.target.copy(pose.target).add(new THREE.Vector3(5.0 * k, 0, 0));
-    cam.position.copy(pose.position).add(new THREE.Vector3(5.4 * k, 2.6, 3.2));
-    if (portrait) {
-      // The sheet starts folded so the whole morro shows; tapping a sector opens it.
-      this.panelOpen = false;
-      ctl.target.z += 2.5;
-      cam.position.sub(ctl.target).multiplyScalar(Math.min(1.9, 1.05 / (w / hgt))).add(ctl.target);
-    }
-    this.app.stage.controls.update();
-    this.app.stage.camera.updateMatrixWorld();
+    this.selectedId = this.homeSector();
+    // On a big morro the game opens on the crew's own corner; the M1 hill fits whole, as before.
+    this.camMode = this.view.scale > 1.2 ? 'home' : 'all';
+    this.frameCamera();
 
     this.buildBadges();
     this.stingers = new StingerHost(() => this.app.settings.flashes);
@@ -291,7 +290,7 @@ export class CampaignScreen {
       this.actionBar, this.bannerHost, this.pop, this.ticker.el, this.stingers.el);
     this.app.ui.append(this.root);
     window.addEventListener('pointerdown', this.onDocDown, true);
-    if (this.morro.turn === 1 && this.morro.phase === 'orders' && !hintSeen(HINT_CAMP)) this.showHint();
+    if (this.morro.turn === 1 && this.morro.phase === 'orders' && !hintSeen(this.hintKey)) this.showHint();
 
     this.app.onTap = (x, y) => this.onTapCanvas(x, y);
     this.unhook = this.app.stage.onFrame((dt) => this.frame(dt));
@@ -307,6 +306,70 @@ export class CampaignScreen {
 
   private get morro(): MorroState {
     return this.bundle.morro;
+  }
+
+  /** The morro this campaign is fought on (the save says which). */
+  private get graph(): MorroGraph {
+    return graphOf(this.bundle.morro);
+  }
+
+  /** Where the panel opens: the crew's Boca Principal, else any sector it still holds. */
+  private homeSector(): string | null {
+    const mine = this.graph.sectors.filter((s) => this.morro.sectors[s.id]?.owner === PLAYER_FACTION);
+    return (mine.find((s) => s.bocaPrincipal) ?? mine[0])?.id ?? null;
+  }
+
+  /** The crew's turf and everything that borders it: what the home camera frames. */
+  private turfAndBorders(): string[] {
+    const ids = new Set<string>();
+    for (const s of this.graph.sectors) {
+      if (this.morro.sectors[s.id]?.owner !== PLAYER_FACTION) continue;
+      ids.add(s.id);
+      for (const l of linksOfSector(this.graph, s.id)) {
+        if (l.hidden) continue;
+        const nb = linkOtherEnd(l, s.id);
+        if (nb) ids.add(nb);
+      }
+    }
+    return [...ids];
+  }
+
+  /**
+   * Point the camera: the crew's corner (`home`) or the whole morro (`all`).
+   * C4 (C1 framing): slide the morro left by the share of the screen the sector panel covers, so the badges on the
+   * right clear it. Tuned at 844 px wide, where the panel takes ~31%. In portrait the panel is a bottom sheet
+   * instead: no slide, but step back so more of the morro is in frame.
+   */
+  private frameCamera(): void {
+    const turf = this.camMode === 'home' ? this.turfAndBorders() : [];
+    const pose = turf.length ? this.view.focusPose(turf) : this.view.overviewPose();
+    // the slide was tuned on the M1 overview (26.9 units from its target): keep it the same share of the screen
+    const d = pose.position.distanceTo(pose.target) / 26.9;
+    const w = Math.max(320, this.app.ui.clientWidth || window.innerWidth);
+    const hgt = Math.max(320, this.app.ui.clientHeight || window.innerHeight);
+    const portrait = hgt > w;
+    const k = portrait ? 0 : Math.min(1.15, ((Math.min(256, w * 0.33) + 10) / w) / 0.315);
+    const ctl = this.app.stage.controls;
+    const cam = this.app.stage.camera;
+    ctl.target.copy(pose.target).add(new THREE.Vector3(5.0 * k * d, 0, 0));
+    cam.position.copy(pose.position).add(new THREE.Vector3(5.4 * k * d, 2.6 * d, 3.2 * d));
+    if (portrait) {
+      // The sheet starts folded so the whole morro shows; tapping a sector opens it.
+      this.panelOpen = false;
+      ctl.target.z += 2.5 * d;
+      cam.position.sub(ctl.target).multiplyScalar(Math.min(1.9, 1.05 / (w / hgt))).add(ctl.target);
+    }
+    ctl.update();
+    cam.updateMatrixWorld();
+  }
+
+  private toggleCamera(): void {
+    if (this.diving) return;
+    this.camMode = this.camMode === 'home' ? 'all' : 'home';
+    audio.ui('tap');
+    this.frameCamera();
+    this.renderMapModes();
+    this.projectBadges();
   }
 
   private async autosave(): Promise<void> {
@@ -342,7 +405,7 @@ export class CampaignScreen {
     if (!st || st.owner !== PLAYER_FACTION || st.occupiedUntilTurn >= this.morro.turn) return;
     const ready = this.freeSquads(this.selectedId);
     if (ready.length === 0) return;
-    for (const link of linksOfSector(MORRO_LADEIRA_TORTA, this.selectedId)) {
+    for (const link of linksOfSector(this.graph, this.selectedId)) {
       const nb = linkOtherEnd(link, this.selectedId);
       if (!nb) continue;
       const nst = this.morro.sectors[nb];
@@ -376,7 +439,7 @@ export class CampaignScreen {
     if (canDispatch && this.selectedId) {
       const isFriendly = this.morro.sectors[id]?.owner === PLAYER_FACTION;
       const ready = this.freeSquads(this.selectedId);
-      const link = linksOfSector(MORRO_LADEIRA_TORTA, this.selectedId).find((l) => {
+      const link = linksOfSector(this.graph, this.selectedId).find((l) => {
         if (linkOtherEnd(l, this.selectedId!) !== id) return false;
         const elig = ready.filter((sq) => l.kind !== 'laje' || sq.kit === 'cria' || sq.kit === 'olheiro');
         if (elig.length === 0) return false;
@@ -404,7 +467,7 @@ export class CampaignScreen {
   private buildBadges(): void {
     this.badgesEl.innerHTML = '';
     this.badgeById.clear();
-    for (const def of MORRO_LADEIRA_TORTA.sectors) {
+    for (const def of this.graph.sectors) {
       const btn = h('button', {
         class: 'sec-badge',
         onclick: (e: Event) => {
@@ -441,7 +504,7 @@ export class CampaignScreen {
   private isFrontline(sectorId: string): boolean {
     const owner = this.morro.sectors[sectorId]?.owner;
     if (!owner) return false;
-    for (const l of linksOfSector(MORRO_LADEIRA_TORTA, sectorId)) {
+    for (const l of linksOfSector(this.graph, sectorId)) {
       const nb = linkOtherEnd(l, sectorId);
       if (!nb) continue;
       const other = this.morro.sectors[nb]?.owner;
@@ -461,10 +524,13 @@ export class CampaignScreen {
         if (c) targeted.add(c.sectorId);
       }
     }
-    for (const def of MORRO_LADEIRA_TORTA.sectors) {
+    const camPos = this.app.stage.camera.position;
+    for (const def of this.graph.sectors) {
       const el = this.badgeById.get(def.id);
       if (!el) continue;
       this.view.sectorPosition(def.id, this.tmpPos);
+      // E3 · On the big morro, far badges fold to their icon and count; names stay on what matters right now.
+      const far = this.tmpPos.distanceTo(camPos) > 38;
       this.tmpPos.y += 1.05;
       const p = this.app.stage.project(this.tmpPos);
       if (p.behind || this.diving) {
@@ -486,6 +552,9 @@ export class CampaignScreen {
       else if (this.moveTargets.has(def.id)) cls.push('tgt-move');
       if (front) cls.push('front');
       if (st.heat >= 60 && !occ) cls.push('hot');
+      const keepName = def.id === this.selectedId || st.owner === PLAYER_FACTION || this.attackTargets.has(def.id)
+        || this.moveTargets.has(def.id) || this.dispatch?.to === def.id || targeted.has(def.id);
+      if (far && !keepName) cls.push('far');
       const nextCls = cls.join(' ');
       if (el.className !== nextCls) el.className = nextCls;
 
@@ -589,8 +658,13 @@ export class CampaignScreen {
 
   /** C4 · Stingers for whatever changed since the player last looked. */
   private announce(): void {
-    const due = stingersFor(this.bundle.sting, this.morro);
-    const heard = campHeard(this.bundle.sting, this.morro, PLAYER_FACTION, (id) => sectorDefById(MORRO_LADEIRA_TORTA, id).name);
+    // E4 · With five crews, a rival's Carregamento or baile across the hill is Crônica news, not a stinger.
+    const turf = new Set(this.turfAndBorders());
+    const near = this.morro.factionOrder.length > 2
+      ? (e: { faction?: FactionId; sectorId?: string }) => e.faction === PLAYER_FACTION || turf.has(e.sectorId ?? '')
+      : undefined;
+    const due = stingersFor(this.bundle.sting, this.morro, near);
+    const heard = campHeard(this.bundle.sting, this.morro, PLAYER_FACTION, (id) => sectorDefById(this.graph, id).name);
     this.bundle.sting = stingSnapshot(this.morro);
     this.hearRadio(heard);
     // C5 · the morro's sound follows the board: day or night, a baile on, an Operação up.
@@ -628,14 +702,18 @@ export class CampaignScreen {
   }
 
   /** C4 · First turn ever: one line on how a turn works, until it's dismissed or the turn is closed. */
+  private get hintKey(): string {
+    return this.view.scale > 1.2 ? HINT_COMPLEXO : HINT_CAMP;
+  }
+
   private showHint(): void {
     const close = () => {
-      markHint(HINT_CAMP);
+      markHint(this.hintKey);
       this.hint?.remove();
       this.hint = null;
     };
     this.hint = h('div', { class: 'camp-hint' },
-      h('span', {}, t('camp.hint.first')),
+      h('span', {}, t(this.hintKey === HINT_COMPLEXO ? 'camp.hint.complexo' : 'camp.hint.first')),
       h('button', { class: 'hint-ok', onclick: close }, t('hint.dismiss')));
     this.root.append(this.hint);
   }
@@ -669,6 +747,10 @@ export class CampaignScreen {
         return true;
       }
     }
+    if ((e.key === 'v' || e.key === 'V') && this.view.scale > 1.2) {
+      this.toggleCamera();
+      return true;
+    }
     if (this.morro.phase === 'orders' && e.key >= '1' && e.key <= '4') {
       const m = MAP_MODES[Number(e.key) - 1];
       if (m && m !== this.mapMode) {
@@ -698,7 +780,7 @@ export class CampaignScreen {
     this.pop.className = `camp-pop ${key ? `on ${key}` : ''}`;
     if (!key) return;
     const f = this.morro.factions[PLAYER_FACTION];
-    const rival = this.morro.factions[AI_FACTION];
+    const target = donoTargetOf(this.graph);
     if (key === 'legend') {
       this.pop.append(h('b', {}, t('camp.legend')),
         ...LINK_KINDS.map((k) => h('div', { class: 'leg-row' }, linkSwatch(k),
@@ -722,37 +804,45 @@ export class CampaignScreen {
         h('p', { style: 'margin-top:5px' }, t('camp.res.respLine', { resp: f.respeito })),
       );
     } else if (key === 'bal') {
-      const bSec = this.heldCount(PLAYER_FACTION);
-      const fSec = this.heldCount(AI_FACTION);
-      const nSec = MORRO_LADEIRA_TORTA.sectors.length - bSec - fSec;
-      const bBocas = MORRO_LADEIRA_TORTA.sectors.filter((s) => s.bocaPrincipal && this.morro.sectors[s.id]?.owner === PLAYER_FACTION).length;
-      const fBocas = MORRO_LADEIRA_TORTA.sectors.filter((s) => s.bocaPrincipal && this.morro.sectors[s.id]?.owner === AI_FACTION).length;
-      const myEco = projectManhaEconomy(this.morro, PLAYER_FACTION);
-      const mySq = this.morro.squads.filter((q) => q.faction === PLAYER_FACTION).length;
-      const baileAny = Object.values(this.morro.sectors).some((s) => (s.baileUntilTurn ?? 0) >= this.morro.turn);
-      const veng = rival.vengeanceUntilTurn >= this.morro.turn;
+      // E4 · Every crew on the morro: who holds what, who's still standing, and who has it in for us.
+      const m = this.morro;
+      const myEco = projectManhaEconomy(m, PLAYER_FACTION);
+      const mySq = m.squads.filter((q) => q.faction === PLAYER_FACTION).length;
+      const baileAny = Object.values(m.sectors).some((st) => (st.baileUntilTurn ?? 0) >= m.turn);
+      const rivals = m.factionOrder.filter((x) => x !== PLAYER_FACTION);
+      const veng = rivals.some((r) => m.factions[r].vengeanceUntilTurn >= m.turn && m.factions[r].eliminatedTurn === 0);
       const stanceKey = veng ? 'camp.bal.stance.vengeance' : baileAny ? 'camp.bal.stance.truce' : 'camp.bal.stance.war';
-      const row = (lbl: string, a: string, b: string) =>
-        h('div', { class: 'bal-row' }, h('span', { class: 'bal-a' }, a), h('small', {}, lbl), h('span', { class: 'bal-b' }, b));
+      const nSec = this.graph.sectors.length - m.factionOrder.reduce((a, x) => a + this.heldCount(x), 0);
+      const bocas = (x: FactionId) => this.graph.sectors.filter((sd) => sd.bocaPrincipal && m.sectors[sd.id]?.owner === x).length;
+      const crewRow = (x: FactionId) => {
+        const fs = m.factions[x];
+        const out = fs.eliminatedTurn > 0;
+        const mine = x === PLAYER_FACTION;
+        const g = fs.grudge[PLAYER_FACTION] ?? 0;
+        const rixa = mine || out ? '' : g >= 40 ? 'camp.bal.rixa.hi' : g >= 15 ? 'camp.bal.rixa.mid' : '';
+        return h('div', { class: `crew-row ${mine ? 'me' : ''} ${out ? 'out' : ''}` },
+          h('span', { class: 'crew-nm' }, h('i', { style: `background:${FACTION_STYLE[x].ui}` }), t(`faction.${x}`)),
+          h('span', { class: 'crew-n' }, out ? '—' : String(this.heldCount(x))),
+          h('span', { class: 'crew-n' }, out ? '' : `◆${bocas(x)}`),
+          h('span', { class: 'crew-n' }, out ? '' : `★${fs.respeito}`),
+          h('span', { class: `crew-rixa ${g >= 40 ? 'hi' : ''}` }, out ? t('camp.bal.out') : rixa ? t(rixa) : ''));
+      };
       this.pop.append(
         h('b', {}, t('camp.bal.title')),
         h('div', { class: `bal-stance ${veng ? 'veng' : baileAny ? 'truce' : 'war'}` }, t(stanceKey)),
-        h('div', { class: 'bal-head' },
-          h('span', { class: 'bal-a' }, t('faction.bonde')),
-          h('small', {}, t('camp.bal.neutral', { n: nSec })),
-          h('span', { class: 'bal-b' }, t('faction.firma'))),
-        row(t('camp.bal.sectors'), String(bSec), String(fSec)),
-        row(t('camp.bal.bocas'), String(bBocas), String(fBocas)),
-        row(t('camp.bal.squads'), String(mySq), '?'),
-        row(t('camp.bal.income'), `${myEco.net >= 0 ? '+' : '−'}R$${Math.abs(myEco.net)}`, '?'),
-        row(t('camp.bal.resp'), `★ ${f.respeito}`, `★ ${rival.respeito}`),
-        h('p', { class: 'bal-foot' }, t('camp.bal.winHint', { target: DONO_SECTOR_TARGET })),
+        h('div', { class: 'crew-row head' },
+          h('span', {}, t('camp.bal.crew')),
+          h('span', { class: 'crew-cols' }, t('camp.bal.cols'))),
+        ...[PLAYER_FACTION, ...rivals].map(crewRow),
+        h('p', { class: 'bal-foot' }, `${t('camp.bal.neutral', { n: nSec })} · ${t('camp.bal.mine', {
+          sq: mySq, net: `${myEco.net >= 0 ? '+' : '−'}R$${Math.abs(myEco.net)}` })}`),
+        h('p', { class: 'bal-foot' }, t('camp.bal.winHint', { target })),
       );
     } else if (key === 'atc') {
       this.pop.append(h('b', {}, t('camp.atencao')), h('p', {}, t('camp.atencao.d', { n: this.morro.atencao })));
     } else {
-      this.pop.append(h('b', {}, t('camp.dono', { n: this.heldCount(), target: DONO_SECTOR_TARGET })),
-        h('p', {}, t('camp.dono.d', { target: DONO_SECTOR_TARGET, streak: Math.min(f.donoStreak, DONO_STREAK_TARGET), need: DONO_STREAK_TARGET })));
+      this.pop.append(h('b', {}, t('camp.dono', { n: this.heldCount(), target })),
+        h('p', {}, t('camp.dono.d', { target, streak: Math.min(f.donoStreak, DONO_STREAK_TARGET), need: DONO_STREAK_TARGET })));
     }
     const trig = this.hudTop.querySelector<HTMLElement>(`[data-pop="${key}"]`);
     if (trig) {
@@ -766,7 +856,7 @@ export class CampaignScreen {
   }
 
   private heldCount(faction: FactionId = PLAYER_FACTION): number {
-    return MORRO_LADEIRA_TORTA.sectors.filter((s) => this.morro.sectors[s.id]?.owner === faction).length;
+    return this.graph.sectors.filter((s) => this.morro.sectors[s.id]?.owner === faction).length;
   }
 
   private renderTopBar(): void {
@@ -777,10 +867,14 @@ export class CampaignScreen {
     );
     const atc = this.morro.atencao;
     const held = this.heldCount(PLAYER_FACTION);
-    const firmaHeld = this.heldCount(AI_FACTION);
-    const total = MORRO_LADEIRA_TORTA.sectors.length;
-    const neutralHeld = Math.max(0, total - held - firmaHeld);
-    const topo = this.morro.sectors['topo']?.owner === PLAYER_FACTION;
+    const total = this.graph.sectors.length;
+    const target = donoTargetOf(this.graph);
+    // the tug bar: us first, then every rival still standing, then the sectors nobody holds
+    const crews = this.morro.factionOrder.filter((x) => x === PLAYER_FACTION || this.morro.factions[x].eliminatedTurn === 0);
+    const order = [PLAYER_FACTION, ...crews.filter((x) => x !== PLAYER_FACTION)];
+    const counts = order.map((x) => this.heldCount(x));
+    const neutralHeld = Math.max(0, total - counts.reduce((a, b) => a + b, 0));
+    const topo = this.morro.sectors[topoIdOf(this.graph) ?? '']?.owner === PLAYER_FACTION;
     const streak = Math.min(f.donoStreak, DONO_STREAK_TARGET);
     const netText = eco.net >= 0 ? `+${eco.net}` : `−${-eco.net}`;
     this.hudTop.innerHTML = '';
@@ -793,14 +887,13 @@ export class CampaignScreen {
       this.popBtn('bal', 'camp-bal', t('camp.bal.title'),
         h('span', { class: 'tug-num b' }, String(held)),
         h('span', { class: 'tug-bar' },
-          h('i', { class: 'b', style: `width:${(held / total) * 100}%` }),
-          h('i', { class: 'n', style: `width:${(neutralHeld / total) * 100}%` }),
-          h('i', { class: 'f', style: `width:${(firmaHeld / total) * 100}%` })),
-        h('span', { class: 'tug-num f' }, String(firmaHeld))),
+          ...order.map((x, i) => h('i', { style: `width:${(counts[i] / total) * 100}%;background:${FACTION_STYLE[x].ui}` })),
+          h('i', { class: 'n', style: `width:${(neutralHeld / total) * 100}%` })),
+        h('span', { class: 'tug-num tot' }, `/${total}`)),
       this.popBtn('atc', `camp-atc ${atc >= 45 ? 'hi' : atc >= 20 ? 'mid' : ''}`, t('camp.atencao.d', { n: atc }),
         h('span', { class: 'k' }, t('camp.atencao')), meter(atc, [20, 45]), h('b', {}, String(atc))),
-      this.popBtn('dono', `camp-dono ${held >= DONO_SECTOR_TARGET && topo ? 'near' : ''}`,
-        t('camp.dono.d', { target: DONO_SECTOR_TARGET, streak, need: DONO_STREAK_TARGET }),
+      this.popBtn('dono', `camp-dono ${held >= target && topo ? 'near' : ''}`,
+        t('camp.dono.d', { target, streak, need: DONO_STREAK_TARGET }),
         h('span', { class: `topo ${topo ? 'on' : ''}` }, topo ? `★ ${t('camp.topo')}` : t('camp.topo')),
         h('span', { class: 'dots' }, ...Array.from({ length: DONO_STREAK_TARGET }, (_, i) => h('i', { class: i < streak ? 'on' : '' })))),
       this.popBtn('legend', 'camp-leg', t('camp.legend'), '?'),
@@ -828,7 +921,7 @@ export class CampaignScreen {
           {
             retire: (roster, heroId) => {
               const sq = this.morro.squads.find((x) => x.heroes.some((hh) => hh.id === heroId));
-              const where = sq ? sectorDefById(MORRO_LADEIRA_TORTA, sq.sectorId).name : '';
+              const where = sq ? sectorDefById(this.graph, sq.sectorId).name : '';
               const r = roster[heroId];
               if (r && (r.status === 'active' || r.status === 'wounded')) (this.bundle.radioDue ??= []).push({ cue: 'retire', side: 'us', p: { name: r.def.vulgo, g: r.def.gender } });
               return retireHero(roster, heroId, this.morro.turn, where);
@@ -857,6 +950,14 @@ export class CampaignScreen {
         onclick: () => this.setMapMode(m),
       }, t(`camp.mapMode.${m}`)));
     }
+    // E3 · On a big morro: jump between the crew's corner and the whole hill (V on a keyboard).
+    if (this.view.scale > 1.2) {
+      this.mapModeBar.append(h('button', {
+        class: 'cam-mode',
+        title: t('camp.cam.d'),
+        onclick: () => this.toggleCamera(),
+      }, this.camMode === 'home' ? `⤢ ${t('camp.cam.all')}` : `⌂ ${t('camp.cam.home')}`));
+    }
   }
 
   /** Age-of-Civilizations floating troop dispatch bar when clicking a glowing adjacent province. */
@@ -867,7 +968,7 @@ export class CampaignScreen {
       this.dispatchEl.style.display = 'none';
       return;
     }
-    const link = MORRO_LADEIRA_TORTA.links.find((l) => l.id === d.linkId);
+    const link = this.graph.links.find((l) => l.id === d.linkId);
     if (!link) {
       this.dispatch = null;
       this.dispatchEl.style.display = 'none';
@@ -883,8 +984,8 @@ export class CampaignScreen {
       return;
     }
     d.count = Math.max(1, Math.min(max, d.count));
-    const fromDef = sectorDefById(MORRO_LADEIRA_TORTA, d.from);
-    const toDef = sectorDefById(MORRO_LADEIRA_TORTA, d.to);
+    const fromDef = sectorDefById(this.graph, d.from);
+    const toDef = sectorDefById(this.graph, d.to);
     const toSt = this.morro.sectors[d.to];
     const isFriendly = toSt?.owner === PLAYER_FACTION;
     const sendIds = eligible.slice(0, d.count).map((s) => s.id);
@@ -983,7 +1084,7 @@ export class CampaignScreen {
 
   private fillInspector(body: HTMLElement): void {
     if (!this.selectedId) return;
-    const def = sectorDefById(MORRO_LADEIRA_TORTA, this.selectedId);
+    const def = sectorDefById(this.graph, this.selectedId);
     const st = this.morro.sectors[def.id];
     const intel = computeIntel(this.morro, PLAYER_FACTION)[def.id];
     const occ = st.occupiedUntilTurn >= this.morro.turn;
@@ -1007,7 +1108,7 @@ export class CampaignScreen {
     if (front) meta.append(h('span', { class: 'meta-front' }, `⚔ ${t('camp.frontline')}`));
     if (baileOn) meta.append(h('span', { style: 'color:#f2a33a' }, `🎵 ${t('camp.baileActive')}`));
     for (const c of convoysHere) {
-      meta.append(h('span', { style: 'color:#7ee07a' }, `🚐 ${t('camp.convoyHere', { dest: sectorDefById(MORRO_LADEIRA_TORTA, c.destinationId).name })}`));
+      meta.append(h('span', { style: 'color:#7ee07a' }, `🚐 ${t('camp.convoyHere', { dest: sectorDefById(this.graph, c.destinationId).name })}`));
     }
     const actBtn = (label: string, desc: string, disabled: boolean, onclick: () => void, cls = '') =>
       h('button', { class: `act-btn ${cls}`.trim(), disabled, onclick },
@@ -1050,7 +1151,7 @@ export class CampaignScreen {
       }
 
       // Plano de Defesa (C2): drawn on this block as it stands, used whenever it's hit from below.
-      const key = mapDefKey(sectorMapDef(this.morro, def.id, 'downhill', MORRO_LADEIRA_TORTA, (id) => getMap(id)));
+      const key = mapDefKey(sectorMapDef(this.morro, def.id, 'downhill', this.graph, (id) => getMap(id)));
       const custom = !!st.customPlan && st.customPlanKey === key;
       const planRow = h('div', { class: 'camp-grid' },
         actBtn(`🛡 ${t('camp.defPlan')}`, t('camp.defPlan.d'), sqList.length === 0, () => this.editDefensePlan(def.id)));
@@ -1120,7 +1221,7 @@ export class CampaignScreen {
       body.append(h('div', { class: 'lbl' }, t('camp.recruitLbl')), rec);
 
       // Move to adjacent owned sector
-      const adjOwn = linksOfSector(MORRO_LADEIRA_TORTA, def.id)
+      const adjOwn = linksOfSector(this.graph, def.id)
         .map((l) => ({ link: l, nb: linkOtherEnd(l, def.id)! }))
         .filter(({ nb }) => this.morro.sectors[nb]?.owner === PLAYER_FACTION);
       const avail = this.freeSquads(def.id);
@@ -1138,7 +1239,7 @@ export class CampaignScreen {
             squadIds: [eligible[0].id],
           };
           mv.append(actBtn(
-            `→ ${sectorDefById(MORRO_LADEIRA_TORTA, nb).name}`,
+            `→ ${sectorDefById(this.graph, nb).name}`,
             t('camp.move.d', { link: t(`camp.link.${link.kind}`) }),
             !validateOrder(this.morro, mo, this.draftOrders).ok,
             () => this.addOrder(mo),
@@ -1169,7 +1270,7 @@ export class CampaignScreen {
       }
     } else if (!occ) {
       // Hostile or neutral sector -> show Baque / Convoy Ambush / Denúncia options!
-      const approaches = linksOfSector(MORRO_LADEIRA_TORTA, def.id)
+      const approaches = linksOfSector(this.graph, def.id)
         .map((l) => ({ link: l, from: linkOtherEnd(l, def.id)! }))
         .filter(({ from }) => this.morro.sectors[from]?.owner === PLAYER_FACTION);
       const rivalConvoy = convoysHere.find((c) => c.faction !== PLAYER_FACTION);
@@ -1187,7 +1288,7 @@ export class CampaignScreen {
             (sq) => link.kind !== 'laje' || sq.kit === 'cria' || sq.kit === 'olheiro',
           );
           const send = avail.slice(0, link.cap).map((s) => s.id);
-          const fromName = sectorDefById(MORRO_LADEIRA_TORTA, from).name;
+          const fromName = sectorDefById(this.graph, from).name;
           if (rivalConvoy) {
             const ao: StrategicOrder = {
               type: 'ambush',
@@ -1246,11 +1347,11 @@ export class CampaignScreen {
     this.draftOrders.forEach((o, idx) => {
       const label =
         o.type === 'baque'
-          ? `⚔ ${sectorDefById(MORRO_LADEIRA_TORTA, o.to).name} (${o.squadIds.length})`
+          ? `⚔ ${sectorDefById(this.graph, o.to).name} (${o.squadIds.length})`
           : o.type === 'ambush'
             ? `🚐 ${t('camp.ord.ambush')} (${o.squadIds.length})`
             : o.type === 'move'
-              ? `→ ${sectorDefById(MORRO_LADEIRA_TORTA, o.to).name}`
+              ? `→ ${sectorDefById(this.graph, o.to).name}`
               : o.type === 'recruit'
                 ? `+ ${t(`kit.${o.kit}`)}`
                 : o.type === 'mutirao'
@@ -1262,7 +1363,7 @@ export class CampaignScreen {
                       : o.type === 'baile'
                         ? `🎵 ${t('camp.act.baile')}`
                         : o.type === 'denuncia'
-                          ? `📞 ${t('camp.ord.denuncia')} · ${sectorDefById(MORRO_LADEIRA_TORTA, o.sectorId).name}`
+                          ? `📞 ${t('camp.ord.denuncia')} · ${sectorDefById(this.graph, o.sectorId).name}`
                           : o.type === 'operacaoPosture'
                             ? `${t(`camp.posture.${o.posture}`)}`
                             : o.type;
@@ -1294,31 +1395,49 @@ export class CampaignScreen {
     if (this.morro.phase !== 'orders') return;
     audio.ui('turnClose');
     if (this.hint) {
-      markHint(HINT_CAMP);
+      markHint(this.hintKey);
       this.hint.remove();
       this.hint = null;
     }
-    submitOrders(this.morro, PLAYER_FACTION, this.draftOrders);
-    submitOrders(this.morro, AI_FACTION, planAiOrders(this.morro, AI_FACTION));
+    if (!this.playerOut()) submitOrders(this.morro, PLAYER_FACTION, this.draftOrders);
+    for (const f of activeFactions(this.morro)) {
+      if (f !== PLAYER_FACTION) submitOrders(this.morro, f, planAiOrders(this.morro, f));
+    }
     this.draftOrders = [];
     const confs = resolveOrders(this.morro);
-    if (confs.length === 0) {
+    // E4 · Fights the bonde isn't in are fought out of sight, on the odds the tactical sim gives such a fight; the
+    // Crônica and the radio carry the news. The bonde's own fights still wait on the banner.
+    const offscreen = confs.filter((c) => c.attacker !== PLAYER_FACTION && c.defender !== PLAYER_FACTION).map((c) => c.id);
+    for (const id of offscreen) {
+      if (this.morro.confrontos.some((c) => c.id === id && !c.resolved)) autoResolveConfronto(this.morro, id);
+    }
+    if (this.morro.phase === 'orders') {
       this.bundle.heroes = healHeroes(this.bundle.heroes, this.morro.turn);
     }
     this.syncAll();
     void this.autosave();
   }
 
+  /** The bonde has lost its last sector: the morro goes on without it. */
+  private playerOut(): boolean {
+    return (this.morro.factions[PLAYER_FACTION]?.eliminatedTurn ?? 0) > 0;
+  }
+
   private renderBanner(): void {
     this.bannerHost.innerHTML = '';
-    if (this.morro.phase === 'ended' && this.morro.win) {
+    const ended = this.morro.phase === 'ended' && this.morro.win;
+    if (ended || this.playerOut()) {
       const w = this.morro.win;
-      const won = w.winner === PLAYER_FACTION;
+      const won = !!w && w.winner === PLAYER_FACTION;
+      const fell = this.morro.chronicle.find((e) => e.kind === 'eliminated' && e.faction === PLAYER_FACTION);
+      const line = this.playerOut() && !won
+        ? t('camp.out.d', { day: fell?.day ?? this.morro.day })
+        : t(`camp.win.${w!.reason}`, { winner: t(`faction.${w!.winner}`), turn: w!.turn });
       this.bannerHost.append(
         h('div', { class: 'modal sticky' },
           h('div', { class: 'card' },
-            h('h2', {}, won ? t('camp.win.title') : t('camp.loss.title')),
-            h('p', {}, t(`camp.win.${w.reason}`, { winner: t(`faction.${w.winner}`), turn: w.turn })),
+            h('h2', {}, won ? t('camp.win.title') : this.playerOut() ? t('camp.out.title') : t('camp.loss.title')),
+            h('p', {}, line),
             h('div', { class: 'row2', style: 'margin-top:12px' },
               h('button', { class: 'btn ghost', onclick: () => showMemorial(this.app.ui, this.bundle.heroes) }, t('memorial.title')),
               h('button', { class: 'btn', onclick: () => this.app.startCampaign(true) }, t('camp.newGame')),
@@ -1330,9 +1449,9 @@ export class CampaignScreen {
     if (this.morro.phase === 'baque') {
       const next = this.morro.confrontos.find((c) => !c.resolved);
       if (!next) return;
-      const secName = sectorDefById(MORRO_LADEIRA_TORTA, next.sectorId).name;
+      const secName = sectorDefById(this.graph, next.sectorId).name;
       const isPlayerAtk = next.attacker === PLAYER_FACTION;
-      const brief = buildConfrontoBrief(this.morro, next.id, MORRO_LADEIRA_TORTA, (id) => getMap(id));
+      const brief = buildConfrontoBrief(this.morro, next.id, this.graph, (id) => getMap(id));
       const morale = confrontoMorale(this.morro, brief, this.bundle.arsenal, WEAPON_MODELS);
       const us = isPlayerAtk ? morale.atk : morale.def;
       const them = isPlayerAtk ? morale.def : morale.atk;
@@ -1364,7 +1483,7 @@ export class CampaignScreen {
   }
 
   private launchConfronto(conf: Confronto, playLive: boolean): void {
-    const brief = buildConfrontoBrief(this.morro, conf.id, MORRO_LADEIRA_TORTA, (id) => getMap(id));
+    const brief = buildConfrontoBrief(this.morro, conf.id, this.graph, (id) => getMap(id));
     const setup = confrontoSetup(this.bundle, brief);
     if (!playLive) {
       const grid = buildGrid(brief.mapDef);
@@ -1424,7 +1543,7 @@ export class CampaignScreen {
     brief: ConfrontoBrief, battle: Battle, result: BattleResult, setup: ConfrontoSetup,
   ): Omit<CampaignResultInfo, 'onBack'> {
     const conf = brief.confronto;
-    const sectorName = sectorDefById(MORRO_LADEIRA_TORTA, conf.sectorId).name;
+    const sectorName = sectorDefById(this.graph, conf.sectorId).name;
     const turnBefore = this.morro.turn;
     const before = this.bundle.heroes;
     const heroRng = new Rng(brief.seed ^ (turnBefore * 0x517cc1b7));
@@ -1482,7 +1601,7 @@ export class CampaignScreen {
 
   /** C2 · Draw this sector's Plano de Defesa on its diorama, with the squads standing in it now. */
   private editDefensePlan(sectorId: string): void {
-    const mapDef = sectorMapDef(this.morro, sectorId, 'downhill', MORRO_LADEIRA_TORTA, (id) => getMap(id));
+    const mapDef = sectorMapDef(this.morro, sectorId, 'downhill', this.graph, (id) => getMap(id));
     const key = mapDefKey(mapDef);
     const st = this.morro.sectors[sectorId];
     const turn = this.morro.turn;

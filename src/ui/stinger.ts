@@ -34,6 +34,8 @@ const EVENT_KIND: Partial<Record<ChronicleEntry['kind'], StingKind>> = {
   convoySpawn: 'convoy',
   baile: 'baile',
 };
+/** The kinds that are local news: on the Complexo they only play when they're the bonde's or happen near it. */
+const LOCAL: ReadonlySet<StingKind> = new Set<StingKind>(['convoy', 'baile', 'baileBroken']);
 /** Most serious first: when there's no room, the lighter news waits for the Crônica. */
 const PRIORITY: readonly StingKind[] = ['ocupacao', 'operacao', 'baileBroken', 'convoy', 'baile'];
 
@@ -46,7 +48,9 @@ export function stingSnapshot(m: MorroState): StingSnapshot {
  * just opened) only the day card plays, and the Hora do Baque if the night is already on.
  * Pure: no DOM, no i18n.
  */
-export function stingersFor(prev: StingSnapshot | undefined, m: MorroState): Sting[] {
+export function stingersFor(
+  prev: StingSnapshot | undefined, m: MorroState, near?: (e: ChronicleEntry) => boolean,
+): Sting[] {
   const head: Sting[] = [];
   if (m.phase === 'ended') return head;
   if (!prev || prev.day !== m.day || prev.tod !== m.tod) head.push({ kind: 'day', params: { day: m.day, tod: m.tod } });
@@ -57,6 +61,7 @@ export function stingersFor(prev: StingSnapshot | undefined, m: MorroState): Sti
     for (const e of m.chronicle.slice(prev.chron)) {
       const kind = EVENT_KIND[e.kind];
       if (!kind) continue;
+      if (near && LOCAL.has(kind) && !near(e)) continue;
       let s = byKind.get(kind);
       if (!s) {
         s = { kind, params: {}, where: [] };

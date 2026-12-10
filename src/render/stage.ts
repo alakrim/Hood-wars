@@ -191,13 +191,16 @@ export class Stage {
     if (view) {
       this.scene.add(view.group);
       view.setPreset(this.lighting.preset);
+      // E3 · a bigger morro (the Complexo) zooms out further and stretches the shadow box with it
       this.controls.minDistance = 8;
-      this.controls.maxDistance = 44;
-      this.lighting.setExtent(24);
+      this.controls.maxDistance = 44 * view.viewScale;
+      this.lighting.setExtent(24 * view.scale);
+      this.applyPreset(this.lighting.preset);
     } else {
       this.controls.minDistance = 7;
       this.controls.maxDistance = 38;
       if (this.blockShadow) this.lighting.setExtent(this.blockShadow);
+      this.applyPreset(this.lighting.preset);
       // Restore normal FOV in case a strategic dive tightened it.
       this.camera.fov = this.size.w < this.size.h ? 55 : 38;
       this.camera.updateProjectionMatrix();
@@ -211,6 +214,8 @@ export class Stage {
     this.renderer.toneMappingExposure = p.exposure;
     this.world.setLights(p.windowsLit, p.lampsOn);
     this.strategic?.setPreset(p);
+    // E3 · the Complexo is seen from further back: thin the fog so its crest still reads
+    if (this.strategic && this.scene.fog instanceof THREE.FogExp2) this.scene.fog.density = p.fogDensity / this.strategic.viewScale;
   }
 
   /** Stop rendering and let go of the GPU and listeners. */

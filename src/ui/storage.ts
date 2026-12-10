@@ -30,7 +30,8 @@ export interface SaveSummary {
   turn: number;
   tod: MorroState['tod'];
   bondeSectors: number;
-  firmaSectors: number;
+  /** Every sector on the save's morro (12 on the Ladeira Torta, 33 on the Complexo). */
+  totalSectors: number;
 }
 
 /** Minimal key-value store abstraction (injectable for deterministic unit tests). */
@@ -163,7 +164,7 @@ export function summarizeSave(save: CampaignSave): SaveSummary {
     turn: save.morro.turn,
     tod: save.morro.tod,
     bondeSectors: sectors.filter((s) => s.owner === 'bonde').length,
-    firmaSectors: sectors.filter((s) => s.owner === 'firma').length,
+    totalSectors: sectors.length,
   };
 }
 
